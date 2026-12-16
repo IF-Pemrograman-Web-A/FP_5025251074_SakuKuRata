@@ -1,0 +1,41 @@
+// Validasi sisi klien (aturan dibuat sama dengan backend) agar pesan error muncul seketika.
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// bcrypt hanya membaca 72 byte pertama password
+const byteLength = (text) => new TextEncoder().encode(text).length;
+
+export function validateLogin({ email, password }) {
+  const errors = {};
+  if (!email.trim()) errors.email = 'Email wajib diisi.';
+  else if (!EMAIL_RE.test(email.trim())) errors.email = 'Format email tidak valid.';
+  if (!password) errors.password = 'Password wajib diisi.';
+  return errors;
+}
+
+export function validateRegister({ name, email, password, confirmPassword }) {
+  const errors = {};
+  const cleanName = name.trim();
+  if (!cleanName) errors.name = 'Nama wajib diisi.';
+  else if (cleanName.length < 2 || cleanName.length > 100) errors.name = 'Nama harus 2 sampai 100 karakter.';
+
+  if (!email.trim()) errors.email = 'Email wajib diisi.';
+  else if (!EMAIL_RE.test(email.trim())) errors.email = 'Format email tidak valid.';
+
+  if (!password) errors.password = 'Password wajib diisi.';
+  else if (password.length < 8) errors.password = 'Password minimal 8 karakter.';
+  else if (byteLength(password) > 72) errors.password = 'Password terlalu panjang (maksimal 72 byte).';
+
+  if (!confirmPassword) errors.confirmPassword = 'Ulangi password Anda.';
+  else if (password && confirmPassword !== password) errors.confirmPassword = 'Konfirmasi password tidak sama.';
+  return errors;
+}
+
+/** Ambil hanya error per-field yang dikenal form dari ApiError (422). */
+export function pickFieldErrors(apiErrors, fields) {
+  const picked = {};
+  for (const field of fields) {
+    if (typeof apiErrors?.[field] === 'string') picked[field] = apiErrors[field];
+  }
+  return picked;
+}
