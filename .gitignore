@@ -1,0 +1,23 @@
+# Rahasia - jangan pernah di-commit
+backend/.env
+.env
+.env.*
+!.env.example
+!backend/.env.example
+
+# Dependensi & build
+node_modules/
+vendor/
+frontend/dist/
+frontend/dev-dist/
+
+# Foto struk yang diunggah pengguna (folder tetap ada lewat .gitkeep)
+backend/storage/receipts/*
+!backend/storage/receipts/.gitkeep
+
+# Log, OS, editor
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

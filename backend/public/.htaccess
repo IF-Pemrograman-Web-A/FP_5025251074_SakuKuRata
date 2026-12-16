@@ -1,0 +1,4 @@
+# Apache: arahkan semua request ke index.php (Nginx: lihat README)
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
