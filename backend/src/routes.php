@@ -4,6 +4,8 @@ declare(strict_types=1);
 use SakuKuRata\Controllers\AuthController;
 use SakuKuRata\Controllers\CategoryController;
 use SakuKuRata\Controllers\HealthController;
+use SakuKuRata\Controllers\SummaryController;
+use SakuKuRata\Controllers\TransactionController;
 use SakuKuRata\Controllers\WalletController;
 use SakuKuRata\Core\Router;
 use SakuKuRata\Middleware\AuthMiddleware;
@@ -35,4 +37,13 @@ return static function (Router $r): void {
     $r->add('POST', '/api/categories', [CategoryController::class, 'store'], $auth);
     $r->add('PUT', '/api/categories/{id}', [CategoryController::class, 'update'], $auth);
     $r->add('DELETE', '/api/categories/{id}', [CategoryController::class, 'destroy'], $auth);
+
+    // Transaksi
+    $r->add('GET', '/api/transactions', [TransactionController::class, 'index'], $auth);
+    $r->add('POST', '/api/transactions', [TransactionController::class, 'store'], $auth);
+    $r->add('PUT', '/api/transactions/{id}', [TransactionController::class, 'update'], $auth);
+    $r->add('DELETE', '/api/transactions/{id}', [TransactionController::class, 'destroy'], $auth);
+
+    // Ringkasan Dasbor
+    $r->add('GET', '/api/summary', [SummaryController::class, 'show'], $auth);
 };

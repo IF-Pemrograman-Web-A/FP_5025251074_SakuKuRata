@@ -31,6 +31,16 @@ final class Validator
         $this->errors[$field] ??= $message;
     }
 
+    /** Tanggal kalender valid berformat YYYY-MM-DD (tahun 2000-2100). */
+    public static function isValidDate(string $value): bool
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) !== 1) {
+            return false;
+        }
+        [$y, $mo, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        return $y >= 2000 && $y <= 2100 && checkdate($mo, $d, $y);
+    }
+
     public function required(string $field, string $label): self
     {
         if ($this->value($field) === '') {
@@ -82,8 +92,11 @@ final class Validator
         return $this;
     }
 
-    /** Bilangan bulat (int JSON atau string digit) dalam rentang [$min, $max]. Desimal ditolak. */
-    public function integer(string $field, string $label, int $min, int $max): self
+    /**
+     * Bilangan bulat (int JSON atau string digit) dalam rentang [$min, $max]. Desimal ditolak.
+     * $minMessage (opsional) menggantikan pesan bawaan saat nilai di bawah batas minimal.
+     */
+    public function integer(string $field, string $label, int $min, int $max, ?string $minMessage = null): self
     {
         $v = $this->data[$field] ?? null;
         if (is_string($v)) {
@@ -102,9 +115,62 @@ final class Validator
             return $this;
         }
         if ($n < $min) {
-            $this->fail($field, $min === 0 ? "$label tidak boleh negatif." : "$label minimal Rp " . number_format($min, 0, ',', '.') . '.');
+            $default = $min === 0 ? "$label tidak boleh negatif." : "$label minimal Rp " . number_format($min, 0, ',', '.') . '.';
+            $this->fail($field, $minMessage ?? $default);
         } elseif ($n > $max) {
             $this->fail($field, "$label maksimal Rp " . number_format($max, 0, ',', '.') . '.');
+        }
+        return $this;
+    }
+
+    /** ID bilangan bulat >= 1 (int JSON atau string digit). Kosong/salah = $message. */
+    public function positiveId(string $field, string $message): self
+    {
+        $v = $this->data[$field] ?? null;
+        $ok = (is_int($v) && $v >= 1)
+            || (is_string($v) && preg_match('/^\d{1,10}$/', trim($v)) === 1 && (int) trim($v) >= 1);
+        if (!$ok) {
+            $this->fail($field, $message);
+        }
+        return $this;
+    }
+
+    /** Tanggal wajib, format YYYY-MM-DD dan benar-benar ada di kalender. */
+    public function date(string $field, string $label): self
+    {
+        $v = $this->value($field);
+        if ($v === '') {
+            $this->fail($field, "$label wajib diisi.");
+        } elseif (!self::isValidDate($v)) {
+            $this->fail($field, "$label harus berupa tanggal yang valid (format YYYY-MM-DD).");
+        }
+        return $this;
+    }
+
+    /** Teks opsional: boleh kosong/null, jika diisi harus string dengan panjang maksimal $max. */
+    public function optionalText(string $field, string $label, int $max): self
+    {
+        $v = $this->data[$field] ?? null;
+        if ($v === null || $v === '') {
+            return $this;
+        }
+        if (!is_string($v)) {
+            $this->fail($field, "$label harus berupa teks.");
+        } elseif (self::chars(trim($v)) > $max) {
+            $this->fail($field, "$label maksimal $max karakter.");
+        }
+        return $this;
+    }
+
+    /** UUID opsional (format 8-4-4-4-12 heksadesimal). */
+    public function optionalUuid(string $field, string $label): self
+    {
+        $v = $this->data[$field] ?? null;
+        if ($v === null || $v === '') {
+            return $this;
+        }
+        if (!is_string($v) || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) !== 1) {
+            $this->fail($field, "$label harus berupa UUID yang valid.");
         }
         return $this;
     }

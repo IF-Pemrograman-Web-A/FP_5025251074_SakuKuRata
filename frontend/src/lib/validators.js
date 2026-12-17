@@ -1,6 +1,6 @@
 // Validasi sisi klien (aturan dibuat sama dengan backend) agar pesan error muncul seketika.
-import { CATEGORY_TYPES, MAX_INITIAL_BALANCE, WALLET_TYPES } from './constants.js';
-import { formatNumber } from './format.js';
+import { CATEGORY_TYPES, MAX_AMOUNT, MAX_INITIAL_BALANCE, WALLET_TYPES } from './constants.js';
+import { formatNumber, parseISODate } from './format.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,7 +58,27 @@ export function validateCategory({ name, type }) {
   return errors;
 }
 
-/** Ambil hanya error per-field yang dikenal form dari ApiError (422/409). */
+/** wallet_id/category_id = string ('' = belum dipilih), amount = string digit, transaction_date = 'YYYY-MM-DD'. */
+export function validateTransaction({ wallet_id: walletId, category_id: categoryId, amount, transaction_date: date, note }) {
+  const errors = {};
+  if (!walletId) errors.wallet_id = 'Pilih dompet.';
+  if (!categoryId) errors.category_id = 'Pilih kategori.';
+
+  if (amount === '' || Number(amount) < 1) errors.amount = 'Nominal harus lebih dari 0.';
+  else if (Number(amount) > MAX_AMOUNT) errors.amount = `Nominal maksimal Rp ${formatNumber(MAX_AMOUNT)}.`;
+
+  const parsed = parseISODate(date);
+  if (!date) errors.transaction_date = 'Tanggal wajib diisi.';
+  else if (!parsed) errors.transaction_date = 'Tanggal tidak valid.';
+  else if (parsed.getFullYear() < 2000 || parsed.getFullYear() > 2100) {
+    errors.transaction_date = 'Tanggal harus antara tahun 2000 dan 2100.';
+  }
+
+  if (note.trim().length > 255) errors.note = 'Catatan maksimal 255 karakter.';
+  return errors;
+}
+
+/** Ambil hanya error per-field yang dikenal form dari ApiError (422/404/409). */
 export function pickFieldErrors(apiErrors, fields) {
   const picked = {};
   for (const field of fields) {

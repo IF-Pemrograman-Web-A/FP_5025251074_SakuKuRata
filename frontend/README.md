@@ -20,28 +20,20 @@ semua path non-file ke `index.html` (SPA fallback).
 ## Struktur `src/`
 
 ```
-lib/        api.js (helper fetch + ApiError), format.js, validators.js, constants.js, dom.js
-api/        auth.js, wallets.js, categories.js (pemanggilan endpoint)
-context/    AuthContext/AuthProvider (status login dari /api/auth/me), ToastContext
-hooks/      useAuth, useToast, useApiResource (muat data GET + loading/error/reload), usePageTitle
+lib/        api.js (helper fetch + ApiError), format.js (rupiah/tanggal), validators.js, constants.js, dom.js
+api/        auth.js, wallets.js, categories.js, transactions.js, summary.js (pemanggilan endpoint)
+context/    AuthContext/AuthProvider (status login dari GET /api/auth/me), ToastContext/ToastProvider
+hooks/      useAuth, useToast, useApiResource (muat data + loading/error/reload), usePageTitle
 components/
-  layout/     AppLayout (skip link, header, menu), AuthLayout, ProtectedRoute, PublicOnlyRoute
-  ui/         Modal, ConfirmDialog, ToastProvider, Button, TextField, SelectField, MoneyField,
-              Alert, Badge, Skeleton, EmptyState, PageHeader, FullScreenStatus, Logo, icons
-  wallets/    WalletCard, WalletFormModal
-  categories/ CategoryRow, CategoryFormModal
+  layout/       AppLayout (skip link, header, menu), AuthLayout, ProtectedRoute, PublicOnlyRoute
+  ui/           Modal, ConfirmDialog, Button, TextField, SelectField, MoneyField, Badge, Alert, ErrorPanel,
+                EmptyState, Skeleton, PageHeader, FullScreenStatus, Logo, icons   <- dipakai ulang di semua halaman
+  dashboard/    SummaryCards (+ DashboardSkeleton)
+  transactions/ TransactionItem, TransactionFormModal, SetupNotice
+  wallets/      WalletCard, WalletFormModal
+  categories/   CategoryRow, CategoryFormModal
 pages/      LoginPage, RegisterPage, DashboardPage, WalletsPage, CategoriesPage, NotFoundPage
 ```
-
-## Komponen yang bisa dipakai ulang
-
-- **`<Modal open onClose title>`**: memakai `<dialog>` native (fokus terkunci, Esc menutup, fokus kembali ke pemicu).
-  Isi hanya dirender saat terbuka sehingga state form otomatis ter-reset. Beri `data-autofocus` pada elemen
-  yang harus difokus lebih dulu; `dismissible={false}` saat sedang menyimpan.
-- **`<ConfirmDialog open title onConfirm onCancel loading error>`**: pengganti `window.confirm`; `error` menampilkan alasan gagal di dalam dialog.
-- **`useToast()`**: `toast.success(msg)`, `toast.error(msg)`, `toast.info(msg)`; diumumkan ke pembaca layar, bisa ditutup manual.
-- **`useApiResource(fetcher)`**: `{ data, status, error, reload, retry }`; `reload()` menyegarkan daftar tanpa kilatan loading.
-- **`<MoneyField>`** (nominal rupiah bulat terformat), **`<SelectField>`**, **`<TextField>`**: berlabel, error terhubung via `aria-describedby`.
 
 ## Konvensi
 
@@ -57,5 +49,12 @@ pages/      LoginPage, RegisterPage, DashboardPage, WalletsPage, CategoriesPage,
 - **`Modal`** (elemen `<dialog>` bawaan: fokus terkunci, Esc menutup, fokus kembali ke pemicu). Beri `data-autofocus` pada elemen yang harus difokus pertama.
 - **`ConfirmDialog`** pengganti `confirm()`: `open`, `title`, `onConfirm`, `onCancel`, `loading`, `error`. Fokus awal di tombol Batal.
 - **`useToast()`** pengganti `alert()`: `toast.success('...')`, `toast.error('...')`, `toast.info('...')`.
-- **`useApiResource(fetcher)`**: `{ status, data, error, reload, retry }`; `reload()` memuat ulang tanpa mengosongkan daftar.
+- **`useApiResource(fetcher)`**: `{ status, data, error, reload, retry }`; `reload()` memuat ulang tanpa mengosongkan daftar
+  (dipakai Dasbor setelah simpan/hapus agar kartu dan daftar langsung berubah tanpa reload halaman).
 - Tidak ada `alert`, `confirm`, atau `prompt` bawaan browser di kode aplikasi.
+
+## Dasbor
+
+Tiga kartu (Total Saldo, Pemasukan, Pengeluaran) dan daftar transaksi terbaru berasal dari satu request `GET /api/summary`.
+Form transaksi memakai daftar dompet dan kategori (dikelompokkan per jenis); bila salah satunya kosong, modal dan
+halaman menampilkan arahan menuju `/dompet` atau `/kategori`.
