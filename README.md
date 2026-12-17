@@ -12,11 +12,11 @@ SakuKuRata/
 ├── backend/
 │   ├── public/          <- document root (index.php, .htaccess)
 │   ├── src/
-│   │   ├── Core/        Env, Database, Request, Response, Router, Session, Validator, Cors, ErrorHandler
+│   │   ├── Core/        Env, Database, Request, Response, Router, RouteParams, Session, Validator, Cors, ErrorHandler
 │   │   ├── Middleware/  AuthMiddleware, CsrfMiddleware
-│   │   ├── Controllers/ lapisan HTTP (Health, Auth)
-│   │   ├── Services/    aturan bisnis (AuthService)
-│   │   ├── Repositories/ query SQL (UserRepository)
+│   │   ├── Controllers/ lapisan HTTP (Health, Auth, Wallet, Category)
+│   │   ├── Services/    aturan bisnis (Auth, Wallet, Category)
+│   │   ├── Repositories/ query SQL (User, Wallet, Category)
 │   │   ├── bootstrap.php, routes.php
 │   ├── storage/receipts/ foto struk (di luar document root, dilayani lewat API terotorisasi)
 │   └── .env.example
@@ -73,8 +73,16 @@ Balasan selalu JSON: `{ success, message, data }` atau `{ success:false, message
 | POST | `/api/auth/login` | tidak | Body `email`, `password` |
 | POST | `/api/auth/logout` | tidak | Menghapus session |
 | GET | `/api/auth/me` | **ya** | User yang sedang login |
+| GET | `/api/wallets` | **ya** | Daftar dompet + saldo saat ini (`balance`), `total_balance`, jumlah transaksi per dompet |
+| POST | `/api/wallets` | **ya** | Body `name`, `type` (`cash`/`bank`/`ewallet`), `initial_balance` (rupiah bulat, 0 sampai 1 triliun) |
+| PUT | `/api/wallets/{id}` | **ya** | Ubah `name`, `type`, `initial_balance` (ketiganya wajib) |
+| DELETE | `/api/wallets/{id}` | **ya** | 409 bila dompet masih dipakai transaksi |
+| GET | `/api/categories` | **ya** | Daftar kategori; saring dengan `?type=income` atau `?type=expense` |
+| POST | `/api/categories` | **ya** | Body `name`, `type` (`income`/`expense`) |
+| PUT | `/api/categories/{id}` | **ya** | Body `name`; `type` opsional, 409 bila kategori sudah dipakai transaksi |
+| DELETE | `/api/categories/{id}` | **ya** | 409 bila kategori masih dipakai transaksi |
 
-Endpoint berikutnya wajib memakai `AuthMiddleware` (lihat `src/routes.php`) dan selalu memfilter `user_id` dari session.
+Data dompet/kategori hanya milik user di session: id milik user lain dibalas **404** (bukan 403/409), dan nama dompet/kategori tidak membedakan huruf besar-kecil. Endpoint berikutnya wajib memakai `AuthMiddleware` (lihat `src/routes.php`) dan selalu memfilter `user_id` dari session.
 
 ```bash
 curl -c jar -H "Content-Type: application/json" \

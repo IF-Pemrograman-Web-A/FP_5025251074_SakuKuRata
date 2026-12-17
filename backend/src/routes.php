@@ -2,16 +2,17 @@
 declare(strict_types=1);
 
 use SakuKuRata\Controllers\AuthController;
+use SakuKuRata\Controllers\CategoryController;
 use SakuKuRata\Controllers\HealthController;
+use SakuKuRata\Controllers\WalletController;
 use SakuKuRata\Core\Router;
 use SakuKuRata\Middleware\AuthMiddleware;
 use SakuKuRata\Middleware\CsrfMiddleware;
 
-/**
- * Daftar semua endpoint. Endpoint selain health dan auth WAJIB memakai AuthMiddleware, contoh nanti:
- *   $r->add('GET', '/api/wallets', [WalletController::class, 'index'], [AuthMiddleware::class]);
- */
+/** Daftar semua endpoint. Selain health dan auth, setiap route WAJIB memakai AuthMiddleware. */
 return static function (Router $r): void {
+    $auth = [AuthMiddleware::class];
+
     $r->useGlobal([CsrfMiddleware::class]);
 
     // Publik
@@ -21,5 +22,17 @@ return static function (Router $r): void {
     $r->add('POST', '/api/auth/register', [AuthController::class, 'register']);
     $r->add('POST', '/api/auth/login', [AuthController::class, 'login']);
     $r->add('POST', '/api/auth/logout', [AuthController::class, 'logout']);
-    $r->add('GET', '/api/auth/me', [AuthController::class, 'me'], [AuthMiddleware::class]);
+    $r->add('GET', '/api/auth/me', [AuthController::class, 'me'], $auth);
+
+    // Dompet
+    $r->add('GET', '/api/wallets', [WalletController::class, 'index'], $auth);
+    $r->add('POST', '/api/wallets', [WalletController::class, 'store'], $auth);
+    $r->add('PUT', '/api/wallets/{id}', [WalletController::class, 'update'], $auth);
+    $r->add('DELETE', '/api/wallets/{id}', [WalletController::class, 'destroy'], $auth);
+
+    // Kategori
+    $r->add('GET', '/api/categories', [CategoryController::class, 'index'], $auth);
+    $r->add('POST', '/api/categories', [CategoryController::class, 'store'], $auth);
+    $r->add('PUT', '/api/categories/{id}', [CategoryController::class, 'update'], $auth);
+    $r->add('DELETE', '/api/categories/{id}', [CategoryController::class, 'destroy'], $auth);
 };

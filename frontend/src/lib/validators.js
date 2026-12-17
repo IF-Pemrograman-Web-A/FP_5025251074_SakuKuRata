@@ -1,4 +1,6 @@
 // Validasi sisi klien (aturan dibuat sama dengan backend) agar pesan error muncul seketika.
+import { CATEGORY_TYPES, MAX_INITIAL_BALANCE, WALLET_TYPES } from './constants.js';
+import { formatNumber } from './format.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,7 +33,32 @@ export function validateRegister({ name, email, password, confirmPassword }) {
   return errors;
 }
 
-/** Ambil hanya error per-field yang dikenal form dari ApiError (422). */
+/** initial_balance = string digit; kosong dianggap 0. */
+export function validateWallet({ name, type, initial_balance: initialBalance }) {
+  const errors = {};
+  const cleanName = name.trim();
+  if (!cleanName) errors.name = 'Nama dompet wajib diisi.';
+  else if (cleanName.length > 100) errors.name = 'Nama dompet maksimal 100 karakter.';
+
+  if (!WALLET_TYPES.some((t) => t.value === type)) errors.type = 'Pilih jenis dompet.';
+
+  if (initialBalance !== '' && Number(initialBalance) > MAX_INITIAL_BALANCE) {
+    errors.initial_balance = `Saldo awal maksimal Rp ${formatNumber(MAX_INITIAL_BALANCE)}.`;
+  }
+  return errors;
+}
+
+export function validateCategory({ name, type }) {
+  const errors = {};
+  const cleanName = name.trim();
+  if (!cleanName) errors.name = 'Nama kategori wajib diisi.';
+  else if (cleanName.length > 100) errors.name = 'Nama kategori maksimal 100 karakter.';
+
+  if (!CATEGORY_TYPES.some((t) => t.value === type)) errors.type = 'Pilih jenis kategori.';
+  return errors;
+}
+
+/** Ambil hanya error per-field yang dikenal form dari ApiError (422/409). */
 export function pickFieldErrors(apiErrors, fields) {
   const picked = {};
   for (const field of fields) {

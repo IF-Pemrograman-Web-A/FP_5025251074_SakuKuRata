@@ -37,6 +37,12 @@ final class Session
         return is_int($id) ? $id : null;
     }
 
+    /** ID user yang sedang login; melempar 401 jika belum login. */
+    public static function requireUserId(): int
+    {
+        return self::userId() ?? throw new HttpException(401, 'Silakan login terlebih dahulu.');
+    }
+
     public static function login(int $userId): void
     {
         self::start();

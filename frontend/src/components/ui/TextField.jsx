@@ -4,8 +4,19 @@ import { EyeIcon, EyeOffIcon } from './icons.jsx';
 /**
  * Input berlabel. Pesan error tampil tepat di bawah input dan terhubung lewat
  * aria-describedby + aria-invalid, sehingga ikut dibacakan pembaca layar.
+ * `prefix` menampilkan teks tetap di dalam kiri input (mis. "Rp").
  */
-export default function TextField({ label, error, hint, type = 'text', required = false, className = '', id, ...rest }) {
+export default function TextField({
+  label,
+  error,
+  hint,
+  prefix,
+  type = 'text',
+  required = false,
+  className = '',
+  id,
+  ...rest
+}) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const errorId = `${inputId}-error`;
@@ -25,6 +36,11 @@ export default function TextField({ label, error, hint, type = 'text', required 
         </p>
       )}
       <div className="relative mt-1.5">
+        {prefix && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-600">
+            {prefix}
+          </span>
+        )}
         <input
           id={inputId}
           type={isPassword && visible ? 'text' : type}
@@ -33,7 +49,7 @@ export default function TextField({ label, error, hint, type = 'text', required 
           aria-required={required || undefined}
           className={`block min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-sm placeholder:text-slate-500 ${
             isPassword ? 'pr-12' : ''
-          } ${error ? 'border-red-600 bg-red-50/40' : 'border-slate-300 hover:border-slate-400'}`}
+          } ${prefix ? 'pl-11' : ''} ${error ? 'border-red-600 bg-red-50/40' : 'border-slate-300 hover:border-slate-400'}`}
           {...rest}
         />
         {isPassword && (

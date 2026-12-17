@@ -33,6 +33,13 @@ final class Request
         return $_SERVER['HTTP_' . $key] ?? null;
     }
 
+    /** Nilai query string (?key=value) sebagai string, atau null jika tidak ada. */
+    public function query(string $key): ?string
+    {
+        $value = $_GET[$key] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
     /** Body JSON sebagai array. Body kosong = array kosong. */
     public function body(): array
     {

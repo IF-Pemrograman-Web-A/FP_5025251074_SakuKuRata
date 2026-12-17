@@ -4,6 +4,10 @@ const VARIANTS = {
   primary: 'bg-emerald-700 text-white hover:bg-emerald-800 active:bg-emerald-900 disabled:bg-emerald-700/70',
   secondary:
     'border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50 active:bg-emerald-100 disabled:text-slate-500',
+  dangerOutline:
+    'border border-red-200 bg-white text-red-800 hover:bg-red-50 active:bg-red-100 disabled:text-slate-500',
+  dangerOutline:
+    'border border-red-200 bg-white text-red-800 hover:bg-red-50 active:bg-red-100 disabled:text-slate-500',
   danger: 'bg-red-700 text-white hover:bg-red-800 active:bg-red-900 disabled:bg-red-700/70',
 };
 

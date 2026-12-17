@@ -1,0 +1,9 @@
+import { useContext } from 'react';
+import { ToastContext } from '../context/ToastContext.js';
+
+/** const toast = useToast(); toast.success('...'); toast.error('...'); toast.info('...'); */
+export function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToast harus dipakai di dalam <ToastProvider>.');
+  return ctx;
+}

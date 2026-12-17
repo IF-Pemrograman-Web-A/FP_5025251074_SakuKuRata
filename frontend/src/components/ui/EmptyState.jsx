@@ -1,4 +1,4 @@
-export default function EmptyState({ icon: Icon, title, description }) {
+export default function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <section className="rounded-2xl border border-dashed border-emerald-300 bg-white px-6 py-14 text-center">
       {Icon && (
@@ -8,6 +8,7 @@ export default function EmptyState({ icon: Icon, title, description }) {
       )}
       <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
       {description && <p className="mx-auto mt-1 max-w-md text-slate-600">{description}</p>}
+      {action && <div className="mt-6 flex justify-center">{action}</div>}
     </section>
   );
 }

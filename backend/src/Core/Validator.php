@@ -72,6 +72,43 @@ final class Validator
         return $this;
     }
 
+    /** Nilai harus salah satu dari $allowed (perbandingan ketat). */
+    public function oneOf(string $field, string $message, array $allowed): self
+    {
+        $v = $this->data[$field] ?? null;
+        if (!is_string($v) || !in_array($v, $allowed, true)) {
+            $this->fail($field, $message);
+        }
+        return $this;
+    }
+
+    /** Bilangan bulat (int JSON atau string digit) dalam rentang [$min, $max]. Desimal ditolak. */
+    public function integer(string $field, string $label, int $min, int $max): self
+    {
+        $v = $this->data[$field] ?? null;
+        if (is_string($v)) {
+            $v = trim($v);
+        }
+        if ($v === null || $v === '') {
+            $this->fail($field, "$label wajib diisi.");
+            return $this;
+        }
+        if (is_int($v)) {
+            $n = $v;
+        } elseif (is_string($v) && preg_match('/^-?\d{1,15}$/', $v) === 1) {
+            $n = (int) $v;
+        } else {
+            $this->fail($field, "$label harus berupa bilangan bulat tanpa desimal.");
+            return $this;
+        }
+        if ($n < $min) {
+            $this->fail($field, $min === 0 ? "$label tidak boleh negatif." : "$label minimal Rp " . number_format($min, 0, ',', '.') . '.');
+        } elseif ($n > $max) {
+            $this->fail($field, "$label maksimal Rp " . number_format($max, 0, ',', '.') . '.');
+        }
+        return $this;
+    }
+
     public function validate(): void
     {
         if ($this->errors !== []) {
