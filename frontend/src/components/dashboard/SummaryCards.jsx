@@ -9,8 +9,17 @@ function Arrow({ direction }) {
   );
 }
 
-/** Tiga kartu angka: Total Saldo, Pemasukan, Pengeluaran (seluruh transaksi). */
-export default function SummaryCards({ totalBalance, totalIncome, totalExpense }) {
+/**
+ * Tiga kartu angka. Total Saldo = saldo saat ini (balanceNote menyebut cakupannya: semua dompet / satu dompet);
+ * Pemasukan dan Pengeluaran mengikuti filter (periodNote menyebut cakupannya).
+ */
+export default function SummaryCards({
+  totalBalance,
+  totalIncome,
+  totalExpense,
+  balanceNote = 'Gabungan semua dompet',
+  periodNote = 'Seluruh transaksi',
+}) {
   return (
     <dl aria-label="Ringkasan keuangan" className="grid gap-4 sm:grid-cols-3">
       <div className="rounded-2xl bg-emerald-700 p-5 text-white shadow-sm">
@@ -19,7 +28,7 @@ export default function SummaryCards({ totalBalance, totalIncome, totalExpense }
           Total Saldo
         </dt>
         <dd className="mt-2 break-words text-2xl font-bold tabular-nums sm:text-[1.65rem]">{formatRupiah(totalBalance)}</dd>
-        <p className="mt-1 text-sm text-emerald-100">Gabungan semua dompet</p>
+        <p className="mt-1 text-sm text-emerald-100">Saldo saat ini · {balanceNote}</p>
       </div>
 
       <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
@@ -30,7 +39,7 @@ export default function SummaryCards({ totalBalance, totalIncome, totalExpense }
           Pemasukan
         </dt>
         <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-emerald-800 sm:text-[1.65rem]">{formatRupiah(totalIncome)}</dd>
-        <p className="mt-1 text-sm text-slate-600">Seluruh transaksi</p>
+        <p className="mt-1 text-sm text-slate-600">{periodNote}</p>
       </div>
 
       <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
@@ -41,7 +50,7 @@ export default function SummaryCards({ totalBalance, totalIncome, totalExpense }
           Pengeluaran
         </dt>
         <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-rose-800 sm:text-[1.65rem]">{formatRupiah(totalExpense)}</dd>
-        <p className="mt-1 text-sm text-slate-600">Seluruh transaksi</p>
+        <p className="mt-1 text-sm text-slate-600">{periodNote}</p>
       </div>
     </dl>
   );

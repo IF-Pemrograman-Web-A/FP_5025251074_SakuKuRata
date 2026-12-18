@@ -1,6 +1,6 @@
 # Frontend SakuKuRata
 
-React (JavaScript) + Vite + Tailwind CSS v4 + React Router. Tema: hijau emerald, latar terang, kartu membulat, font sistem.
+React (JavaScript) + Vite + Tailwind CSS v4 + React Router + Recharts. Tema: hijau emerald, latar terang, kartu membulat, font sistem.
 
 ## Menjalankan
 
@@ -20,7 +20,8 @@ semua path non-file ke `index.html` (SPA fallback).
 ## Struktur `src/`
 
 ```
-lib/        api.js (helper fetch + ApiError), format.js (rupiah/tanggal), validators.js, constants.js, dom.js
+lib/        api.js (helper fetch + ApiError), format.js (rupiah/tanggal/persen), validators.js, constants.js,
+            filters.js (filter Dasbor), query.js (?a=b), dom.js
 api/        auth.js, wallets.js, categories.js, transactions.js, summary.js (pemanggilan endpoint)
 context/    AuthContext/AuthProvider (status login dari GET /api/auth/me), ToastContext/ToastProvider
 hooks/      useAuth, useToast, useApiResource (muat data + loading/error/reload), usePageTitle
@@ -28,7 +29,7 @@ components/
   layout/       AppLayout (skip link, header, menu), AuthLayout, ProtectedRoute, PublicOnlyRoute
   ui/           Modal, ConfirmDialog, Button, TextField, SelectField, MoneyField, Badge, Alert, ErrorPanel,
                 EmptyState, Skeleton, PageHeader, FullScreenStatus, Logo, icons   <- dipakai ulang di semua halaman
-  dashboard/    SummaryCards (+ DashboardSkeleton)
+  dashboard/    DashboardFilters, SummaryCards (+ DashboardSkeleton), ExpenseSection, ExpenseBarChart (Recharts, lazy)
   transactions/ TransactionItem, TransactionFormModal, SetupNotice
   wallets/      WalletCard, WalletFormModal
   categories/   CategoryRow, CategoryFormModal
@@ -49,12 +50,22 @@ pages/      LoginPage, RegisterPage, DashboardPage, WalletsPage, CategoriesPage,
 - **`Modal`** (elemen `<dialog>` bawaan: fokus terkunci, Esc menutup, fokus kembali ke pemicu). Beri `data-autofocus` pada elemen yang harus difokus pertama.
 - **`ConfirmDialog`** pengganti `confirm()`: `open`, `title`, `onConfirm`, `onCancel`, `loading`, `error`. Fokus awal di tombol Batal.
 - **`useToast()`** pengganti `alert()`: `toast.success('...')`, `toast.error('...')`, `toast.info('...')`.
-- **`useApiResource(fetcher)`**: `{ status, data, error, reload, retry }`; `reload()` memuat ulang tanpa mengosongkan daftar
-  (dipakai Dasbor setelah simpan/hapus agar kartu dan daftar langsung berubah tanpa reload halaman).
+- **`useApiResource(fetcher)`**: `{ status, data, error, errorStatus, errorFields, reload, retry }`.
+  Data lama dipertahankan saat memuat ulang; fetcher yang berganti (mis. filter) memicu request baru dan membatalkan yang lama.
+  `reload()` memuat ulang tanpa status loading (dipakai setelah simpan/hapus).
 - Tidak ada `alert`, `confirm`, atau `prompt` bawaan browser di kode aplikasi.
 
 ## Dasbor
 
-Tiga kartu (Total Saldo, Pemasukan, Pengeluaran) dan daftar transaksi terbaru berasal dari satu request `GET /api/summary`.
-Form transaksi memakai daftar dompet dan kategori (dikelompokkan per jenis); bila salah satunya kosong, modal dan
-halaman menampilkan arahan menuju `/dompet` atau `/kategori`.
+Semua yang tampil (tiga kartu, grafik, daftar transaksi) berasal dari satu request `GET /api/summary` dan berubah
+tanpa reload saat filter diterapkan.
+
+- **Filter:** pilihan dompet + tanggal Dari/Sampai + tombol Terapkan/Reset. Tanggal terbalik ditolak dengan pesan di bawah
+  input "Sampai" sebelum request dikirim. Filter yang berlaku diumumkan lewat teks "Filter aktif" (`aria-live`).
+- **Total Saldo** = saldo saat ini (hanya dompet terpilih bila ada), tidak terpengaruh tanggal. **Pemasukan**, **Pengeluaran**,
+  grafik, dan daftar mengikuti semua filter.
+- **Grafik batang** pengeluaran per kategori (Recharts, emerald, tooltip rupiah) dimuat malas sebagai chunk terpisah.
+  Tabel "Lihat data grafik" memuat angka yang sama untuk pembaca layar; grafik sendiri punya `aria-label` ringkas.
+  Jika belum ada pengeluaran, tampil pesan, bukan grafik kosong.
+- Tidak ada hasil -> pesan jelas + tombol Reset filter. Daftar menampilkan 10 transaksi; "Tampilkan lebih banyak" menambah
+  10 hingga maksimal 50.

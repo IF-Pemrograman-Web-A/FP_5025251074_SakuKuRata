@@ -1,13 +1,5 @@
 import { api } from '../lib/api.js';
-
-function toQuery(params = {}) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
-  }
-  const text = search.toString();
-  return text ? `?${text}` : '';
-}
+import { toQuery } from '../lib/query.js';
 
 export const transactionsApi = {
   /** params: wallet_id, category_id, type, from, to, page, per_page -> { transactions, pagination } */

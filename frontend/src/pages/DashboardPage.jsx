@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { categoriesApi } from '../api/categories.js';
 import { summaryApi } from '../api/summary.js';
 import { transactionsApi } from '../api/transactions.js';
 import { walletsApi } from '../api/wallets.js';
+import {
+  DEFAULT_LIMIT,
+  describeFilters,
+  EMPTY_FILTERS,
+  hasActiveFilters,
+  MAX_LIMIT,
+  toSummaryParams,
+} from '../lib/filters.js';
 import { formatDate, formatDateLong, formatRupiah, todayISO } from '../lib/format.js';
 import { useApiResource } from '../hooks/useApiResource.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { usePageTitle } from '../hooks/usePageTitle.js';
 import { useToast } from '../hooks/useToast.js';
+import DashboardFilters from '../components/dashboard/DashboardFilters.jsx';
+import ExpenseSection from '../components/dashboard/ExpenseSection.jsx';
 import SummaryCards, { DashboardSkeleton } from '../components/dashboard/SummaryCards.jsx';
 import SetupNotice from '../components/transactions/SetupNotice.jsx';
 import TransactionFormModal from '../components/transactions/TransactionFormModal.jsx';
@@ -24,8 +34,14 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const toast = useToast();
 
-  // Ringkasan (kartu + transaksi terbaru) dan data pilihan untuk form
-  const summary = useApiResource(summaryApi.get);
+  // Filter yang sedang berlaku (diubah lewat tombol Terapkan/Reset) dan jumlah baris daftar
+  const [applied, setApplied] = useState(EMPTY_FILTERS);
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
+
+  // Ringkasan mengikuti filter: berganti filter = request baru tanpa reload halaman
+  const params = useMemo(() => toSummaryParams(applied, limit), [applied, limit]);
+  const fetchSummary = useCallback((signal) => summaryApi.get(params, signal), [params]);
+  const summary = useApiResource(fetchSummary);
   const wallets = useApiResource(walletsApi.list);
   const categories = useApiResource(categoriesApi.list);
 
@@ -35,10 +51,35 @@ export default function DashboardPage() {
   const missingWallet = wallets.status === 'ready' && walletList.length === 0;
   const missingCategory = categories.status === 'ready' && categoryList.length === 0;
 
+  const walletName = walletList.find((w) => String(w.id) === applied.wallet_id)?.name;
+  const filtersActive = hasActiveFilters(applied);
+  const filterText = describeFilters(applied, walletName);
+
   const [form, setForm] = useState({ open: false, transaction: null });
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  // Dompet yang dipilih ternyata sudah dihapus (mis. di tab lain): reset filter dan segarkan pilihan
+  const staleWallet = summary.status === 'error' && summary.errorStatus === 404 && Boolean(summary.errorFields?.wallet_id);
+  const reloadWallets = wallets.reload;
+  useEffect(() => {
+    if (!staleWallet) return;
+    setApplied(EMPTY_FILTERS);
+    setLimit(DEFAULT_LIMIT);
+    toast.error('Dompet yang dipilih sudah tidak tersedia. Filter dikembalikan ke semua dompet.');
+    reloadWallets();
+  }, [staleWallet, toast, reloadWallets]);
+
+  function applyFilters(values) {
+    setApplied({ wallet_id: values.wallet_id, from: values.from, to: values.to });
+    setLimit(DEFAULT_LIMIT);
+  }
+
+  function resetFilters() {
+    setApplied(EMPTY_FILTERS);
+    setLimit(DEFAULT_LIMIT);
+  }
 
   function openForm(transaction) {
     if (!refReady) {
@@ -54,7 +95,7 @@ export default function DashboardPage() {
   function handleSaved(transaction, isEdit) {
     closeForm();
     toast.success(`Transaksi berhasil ${isEdit ? 'diperbarui' : 'ditambahkan'}.`);
-    summary.reload(); // kartu dan daftar langsung diperbarui, tanpa reload halaman
+    summary.reload(); // kartu, grafik, dan daftar diperbarui dengan filter yang sedang berlaku
   }
 
   function handleGone(message) {
@@ -94,7 +135,11 @@ export default function DashboardPage() {
     }
   }
 
-  const recent = summary.data?.recent_transactions ?? [];
+  const data = summary.data;
+  const refreshing = summary.status === 'loading' && Boolean(data);
+  const recent = data?.recent_transactions ?? [];
+  const balanceNote = applied.wallet_id ? `Dompet: ${walletName ?? 'terpilih'}` : 'Gabungan semua dompet';
+  const periodNote = filterText ?? 'Seluruh transaksi';
 
   return (
     <>
@@ -108,33 +153,62 @@ export default function DashboardPage() {
         <SetupNotice needWallet={missingWallet} needCategory={missingCategory} className="mb-6" />
       )}
 
-      {summary.status === 'loading' && <DashboardSkeleton />}
+      <DashboardFilters wallets={walletList} applied={applied} onApply={applyFilters} onReset={resetFilters} loading={refreshing} />
+      <p aria-live="polite" className="mb-6 mt-3 min-h-5 text-sm text-slate-700">
+        {filterText && (
+          <>
+            <span className="font-semibold">Filter aktif:</span> {filterText}
+          </>
+        )}
+      </p>
+      <p role="status" className="sr-only">
+        {refreshing ? 'Memperbarui data...' : ''}
+      </p>
+
+      {summary.status === 'loading' && !data && <DashboardSkeleton />}
       {summary.status === 'error' && <ErrorPanel message={summary.error} onRetry={summary.retry} />}
 
-      {summary.status === 'ready' && (
-        <>
+      {data && summary.status !== 'error' && (
+        <div aria-busy={refreshing || undefined} className={refreshing ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           <SummaryCards
-            totalBalance={summary.data.total_balance}
-            totalIncome={summary.data.total_income}
-            totalExpense={summary.data.total_expense}
+            totalBalance={data.total_balance}
+            totalIncome={data.total_income}
+            totalExpense={data.total_expense}
+            balanceNote={balanceNote}
+            periodNote={periodNote}
           />
+
+          <ExpenseSection data={data.expense_by_category ?? []} filtered={filtersActive} />
 
           <section aria-labelledby="judul-transaksi" className="mt-8">
             <h2 id="judul-transaksi" className="mb-3 text-lg font-bold text-slate-900">
-              Transaksi terbaru
+              {filtersActive ? 'Transaksi sesuai filter' : 'Transaksi terbaru'}
             </h2>
 
-            {recent.length === 0 ? (
-              <EmptyState
-                icon={BanknotesIcon}
-                title="Belum ada transaksi"
-                description="Catat pemasukan atau pengeluaran pertama Anda, lalu ringkasannya akan muncul di sini."
-                action={
-                  <Button icon={<PlusIcon className="h-5 w-5" />} onClick={() => openForm(null)}>
-                    Tambah transaksi pertama
-                  </Button>
-                }
-              />
+            {data.transaction_count === 0 ? (
+              filtersActive ? (
+                <EmptyState
+                  icon={BanknotesIcon}
+                  title="Tidak ada transaksi yang cocok"
+                  description={`Tidak ada transaksi untuk ${filterText}. Ubah filter atau reset untuk melihat semua transaksi.`}
+                  action={
+                    <Button variant="secondary" onClick={resetFilters}>
+                      Reset filter
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={BanknotesIcon}
+                  title="Belum ada transaksi"
+                  description="Catat pemasukan atau pengeluaran pertama Anda, lalu ringkasannya akan muncul di sini."
+                  action={
+                    <Button icon={<PlusIcon className="h-5 w-5" />} onClick={() => openForm(null)}>
+                      Tambah transaksi pertama
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <>
                 <ul className="divide-y divide-emerald-100 rounded-2xl border border-emerald-100 bg-white shadow-sm">
@@ -142,15 +216,24 @@ export default function DashboardPage() {
                     <TransactionItem key={transaction.id} transaction={transaction} onEdit={openForm} onDelete={askDelete} />
                   ))}
                 </ul>
-                {summary.data.transaction_count > recent.length && (
-                  <p className="mt-3 text-center text-sm text-slate-600">
-                    Menampilkan {recent.length} dari {summary.data.transaction_count} transaksi terbaru.
-                  </p>
+                {data.transaction_count > recent.length && (
+                  <div className="mt-3 text-center">
+                    <p className="text-sm text-slate-600">
+                      Menampilkan {recent.length} dari {data.transaction_count} transaksi{filtersActive ? ' sesuai filter' : ' terbaru'}.
+                    </p>
+                    {limit < MAX_LIMIT ? (
+                      <Button variant="secondary" size="sm" className="mt-2" onClick={() => setLimit((l) => Math.min(MAX_LIMIT, l + DEFAULT_LIMIT))}>
+                        Tampilkan lebih banyak
+                      </Button>
+                    ) : (
+                      <p className="mt-1 text-sm text-slate-600">Persempit rentang tanggal atau pilih dompet untuk melihat transaksi lainnya.</p>
+                    )}
+                  </div>
                 )}
               </>
             )}
           </section>
-        </>
+        </div>
       )}
 
       <TransactionFormModal

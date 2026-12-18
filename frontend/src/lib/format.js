@@ -9,6 +9,8 @@ const rupiahFormatter = new Intl.NumberFormat('id-ID', {
 });
 
 const numberFormatter = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+const compactFormatter = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
+const percentFormatter = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 });
 
 /** 1500000 -> "Rp 1.500.000", -4000 -> "-Rp 4.000" */
 export function formatRupiah(value) {
@@ -20,6 +22,18 @@ export function formatRupiah(value) {
 export function formatNumber(value) {
   const n = Number(value);
   return Number.isFinite(n) ? numberFormatter.format(Math.round(n)) : '';
+}
+
+/** Ringkas untuk sumbu grafik: 1500000 -> "Rp 1,5 jt" */
+export function formatCompactRupiah(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? `Rp ${compactFormatter.format(n)}` : '-';
+}
+
+/** 0.375 -> "37,5%" */
+export function formatPercent(ratio) {
+  const n = Number(ratio);
+  return Number.isFinite(n) ? percentFormatter.format(n) : '-';
 }
 
 /** "Rp 1.500.000" / "1.500.000" -> 1500000. Kosong -> null. */

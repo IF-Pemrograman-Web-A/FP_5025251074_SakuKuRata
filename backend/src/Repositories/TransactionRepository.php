@@ -88,6 +88,30 @@ final class TransactionRepository
         return ['count' => (int) $row['cnt'], 'income' => (int) $row['income'], 'expense' => (int) $row['expense']];
     }
 
+    /**
+     * Total pengeluaran per kategori (terbesar dulu) untuk filter yang sama. Hanya kategori berjenis expense.
+     * @param array<string, mixed> $filters
+     * @return list<array{category_id: int, category_name: string, total: int, count: int}>
+     */
+    public function expenseByCategory(int $userId, array $filters): array
+    {
+        [$where, $args] = $this->where($userId, $filters);
+        $stmt = $this->pdo->prepare(
+            "SELECT c.id AS category_id, c.name AS category_name, SUM(t.amount) AS total, COUNT(*) AS cnt
+             FROM transactions t JOIN categories c ON c.id = t.category_id
+             WHERE $where AND c.type = 'expense'
+             GROUP BY c.id, c.name
+             ORDER BY total DESC, c.name ASC"
+        );
+        $stmt->execute($args);
+        return array_map(static fn (array $row): array => [
+            'category_id' => (int) $row['category_id'],
+            'category_name' => (string) $row['category_name'],
+            'total' => (int) $row['total'],
+            'count' => (int) $row['cnt'],
+        ], $stmt->fetchAll());
+    }
+
     /** @return array<string, mixed>|null */
     public function findOwned(int $id, int $userId): ?array
     {

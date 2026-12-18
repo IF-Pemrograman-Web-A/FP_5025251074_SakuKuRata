@@ -1,7 +1,7 @@
 # SakuKuRata
 
 Web pencatat keuangan pribadi (Final Project Pemrograman Web, tema T3 Financial Tracker).
-Tahap ini: backend (PHP + PDO + MySQL), database, kerangka frontend (React + Vite + Tailwind) dengan login/register, fitur Dompet dan Kategori, serta **pencatatan Transaksi dan ringkasan di Dasbor** (backend + tampilan).
+Tahap ini: backend (PHP + PDO + MySQL), database, kerangka frontend (React + Vite + Tailwind) dengan login/register, fitur Dompet dan Kategori, pencatatan Transaksi, serta **ringkasan Dasbor dengan filter dompet/tanggal dan grafik pengeluaran per kategori** (backend + tampilan).
 
 Nama repository: `FP_<NRP1>_<NRP2>_SakuKuRata` di organization `IF-Pemrograman-Web`.
 
@@ -81,11 +81,11 @@ Balasan selalu JSON: `{ success, message, data }` atau `{ success:false, message
 | POST | `/api/categories` | **ya** | Body `name`, `type` (`income`/`expense`) |
 | PUT | `/api/categories/{id}` | **ya** | Body `name`; `type` opsional, 409 bila kategori sudah dipakai transaksi |
 | DELETE | `/api/categories/{id}` | **ya** | 409 bila kategori masih dipakai transaksi |
-| GET | `/api/transactions` | **ya** | Daftar transaksi (terbaru dulu); filter `wallet_id`, `category_id`, `type`, `from`, `to`; paginasi `page`, `per_page` (maks 100) |
+| GET | `/api/transactions` | **ya** | Daftar transaksi (terbaru dulu); filter `wallet_id`, `from`, `to` (juga `category_id`, `type`); paginasi `page`, `per_page` (maks 100) |
 | POST | `/api/transactions` | **ya** | Body `wallet_id`, `category_id`, `amount` (bulat > 0), `transaction_date` (YYYY-MM-DD), `note` (opsional), `client_uuid` (opsional) |
 | PUT | `/api/transactions/{id}` | **ya** | Ubah semua field di atas (kecuali `client_uuid`) |
 | DELETE | `/api/transactions/{id}` | **ya** | Hapus transaksi |
-| GET | `/api/summary` | **ya** | `total_balance`, `total_income`, `total_expense`, `transaction_count`, `recent_transactions` (`?limit=` 1-50, bawaan 10). Filter opsional seperti daftar transaksi (mis. `from`/`to`) memengaruhi pemasukan, pengeluaran, dan daftar; `total_balance` selalu seluruh waktu |
+| GET | `/api/summary` | **ya** | Ringkasan Dasbor: `total_balance`, `total_income`, `total_expense`, `transaction_count`, `expense_by_category` (`[{category_id, category_name, total, count}]`, terbesar dulu), `recent_transactions` (`?limit=` 1-50, bawaan 10). Filter opsional `wallet_id`, `from`, `to` (juga `category_id`, `type`) |
 
 Data dompet/kategori hanya milik user di session: id milik user lain dibalas **404** (bukan 403/409), dan nama dompet/kategori tidak membedakan huruf besar-kecil. Endpoint berikutnya wajib memakai `AuthMiddleware` (lihat `src/routes.php`) dan selalu memfilter `user_id` dari session.
 
@@ -94,6 +94,12 @@ Aturan transaksi:
 - Jenis (pemasukan/pengeluaran) **mengikuti jenis kategori** dan tidak dikirim dari klien. Nominal bilangan bulat rupiah > 0 (maks Rp 1 triliun), tanggal harus ada di kalender (tahun 2000-2100), catatan maksimal 255 karakter.
 - `client_uuid` (opsional, unik per user): mengirim UUID yang sama lagi mengembalikan transaksi lama (200) tanpa membuat data ganda. Disiapkan untuk sinkronisasi offline.
 - Saldo dompet dan ringkasan selalu dihitung dari transaksi, tidak ada saldo yang disimpan.
+
+Aturan filter (`/api/summary` dan `/api/transactions`):
+- `total_balance` adalah **saldo saat ini**: semua dompet, atau hanya dompet itu jika `wallet_id` diisi. **Tidak terpengaruh `from`/`to`.**
+- `total_income`, `total_expense`, `transaction_count`, `expense_by_category`, dan daftar transaksi mengikuti **semua** filter (dompet + rentang tanggal; batas tanggal inklusif).
+- `from`/`to` berformat `YYYY-MM-DD` dan harus tanggal kalender yang valid (tahun 2000-2100), `from` tidak boleh lebih besar dari `to` (**422** dengan `errors.from`/`errors.to`). Boleh diisi salah satu saja.
+- `wallet_id` milik user lain atau tidak ada dibalas **404** (`errors.wallet_id`), tanpa membocorkan data apa pun.
 
 ```bash
 curl -c jar -H "Content-Type: application/json" \
