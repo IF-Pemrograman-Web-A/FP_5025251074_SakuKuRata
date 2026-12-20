@@ -156,6 +156,21 @@ final class TransactionRepository
         $stmt->execute([$walletId, $categoryId, $amount, $date, $note, $id, $userId]);
     }
 
+    /** Nama file struk (bukan path) milik transaksi, atau null bila belum ada. */
+    public function receiptPathOf(int $id, int $userId): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT receipt_path FROM transactions WHERE id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$id, $userId]);
+        $value = $stmt->fetchColumn();
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    public function setReceiptPath(int $id, int $userId, ?string $name): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE transactions SET receipt_path = ? WHERE id = ? AND user_id = ?');
+        $stmt->execute([$name, $id, $userId]);
+    }
+
     public function delete(int $id, int $userId): void
     {
         $stmt = $this->pdo->prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?');

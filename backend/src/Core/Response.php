@@ -35,4 +35,20 @@ final class Response
         }
         self::json($payload, $status);
     }
+
+    /**
+     * Kirim isi file (mis. foto struk) lalu berhenti. Tidak boleh di-cache oleh browser/proxy bersama
+     * karena hanya boleh dilihat pemilik; nosniff mencegah browser menebak tipe lain.
+     */
+    public static function file(string $path, string $mime, string $downloadName): never
+    {
+        http_response_code(200);
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . (string) filesize($path));
+        header('Content-Disposition: inline; filename="' . $downloadName . '"');
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
+    }
 }

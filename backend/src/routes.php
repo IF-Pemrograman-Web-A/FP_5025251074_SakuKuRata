@@ -4,6 +4,7 @@ declare(strict_types=1);
 use SakuKuRata\Controllers\AuthController;
 use SakuKuRata\Controllers\CategoryController;
 use SakuKuRata\Controllers\HealthController;
+use SakuKuRata\Controllers\ReceiptController;
 use SakuKuRata\Controllers\SummaryController;
 use SakuKuRata\Controllers\TransactionController;
 use SakuKuRata\Controllers\WalletController;
@@ -43,6 +44,11 @@ return static function (Router $r): void {
     $r->add('POST', '/api/transactions', [TransactionController::class, 'store'], $auth);
     $r->add('PUT', '/api/transactions/{id}', [TransactionController::class, 'update'], $auth);
     $r->add('DELETE', '/api/transactions/{id}', [TransactionController::class, 'destroy'], $auth);
+
+    // Foto struk (hanya pemilik transaksi)
+    $r->add('POST', '/api/transactions/{id}/receipt', [ReceiptController::class, 'store'], $auth);
+    $r->add('GET', '/api/transactions/{id}/receipt', [ReceiptController::class, 'show'], $auth);
+    $r->add('DELETE', '/api/transactions/{id}/receipt', [ReceiptController::class, 'destroy'], $auth);
 
     // Ringkasan Dasbor
     $r->add('GET', '/api/summary', [SummaryController::class, 'show'], $auth);

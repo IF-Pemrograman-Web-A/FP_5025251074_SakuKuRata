@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { categoriesApi } from '../api/categories.js';
 import { CATEGORY_TYPES } from '../lib/constants.js';
+import { fetchCategoriesCached } from '../lib/offlineData.js';
 import { useApiResource } from '../hooks/useApiResource.js';
+import { useAuth } from '../hooks/useAuth.js';
+import { useOffline } from '../hooks/useOffline.js';
 import { usePageTitle } from '../hooks/usePageTitle.js';
+import { useReloadOnReconnect } from '../hooks/useReloadOnReconnect.js';
 import { useToast } from '../hooks/useToast.js';
 import CategoryFormModal from '../components/categories/CategoryFormModal.jsx';
 import CategoryRow from '../components/categories/CategoryRow.jsx';
@@ -16,13 +20,15 @@ import { PlusIcon, TagIcon } from '../components/ui/icons.jsx';
 
 const FILTERS = [{ value: 'all', label: 'Semua' }, ...CATEGORY_TYPES];
 
-// Dibuat di luar komponen agar referensinya stabil (dipakai useApiResource).
-const fetchCategories = (signal) => categoriesApi.list(signal);
-
 export default function CategoriesPage() {
   usePageTitle('Kategori');
   const toast = useToast();
+  const { user } = useAuth();
+  const { isOffline } = useOffline();
+  const userId = user?.id ?? null;
+  const fetchCategories = useCallback((signal) => fetchCategoriesCached(userId, signal), [userId]);
   const { data, status, error, reload, retry } = useApiResource(fetchCategories);
+  useReloadOnReconnect(reload);
 
   const [filter, setFilter] = useState('all');
   const [form, setForm] = useState({ open: false, category: null });
@@ -79,10 +85,15 @@ export default function CategoriesPage() {
   return (
     <>
       <PageHeader title="Kategori" description="Kelompokkan pemasukan dan pengeluaran Anda.">
-        <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate}>
+        <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate} disabled={isOffline}>
           Tambah kategori
         </Button>
       </PageHeader>
+      {isOffline && (
+        <p className="-mt-3 mb-5 text-sm font-medium text-amber-900">
+          Offline: menampilkan kategori terakhir yang tersimpan. Tambah, ubah, dan hapus kategori membutuhkan internet.
+        </p>
+      )}
 
       {status === 'loading' && <ListSkeleton label="Memuat kategori..." count={3} className="space-y-4" />}
       {status === 'error' && <ErrorPanel message={error} onRetry={retry} />}
@@ -93,7 +104,7 @@ export default function CategoriesPage() {
           title="Belum ada kategori"
           description="Buat kategori seperti Gaji, Makan & Minuman, atau Transportasi untuk mengelompokkan catatan Anda."
           action={
-            <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate}>
+            <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate} disabled={isOffline}>
               Tambah kategori pertama
             </Button>
           }
@@ -137,7 +148,7 @@ export default function CategoriesPage() {
                   ) : (
                     <ul className="divide-y divide-emerald-100 rounded-2xl border border-emerald-100 bg-white shadow-sm">
                       {items.map((category) => (
-                        <CategoryRow key={category.id} category={category} onEdit={openEdit} onDelete={askDelete} />
+                        <CategoryRow key={category.id} category={category} onEdit={openEdit} onDelete={askDelete} disabled={isOffline} />
                       ))}
                     </ul>
                   )}

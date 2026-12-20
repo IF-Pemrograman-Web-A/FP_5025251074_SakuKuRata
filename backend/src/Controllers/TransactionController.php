@@ -11,6 +11,7 @@ use SakuKuRata\Core\Session;
 use SakuKuRata\Repositories\CategoryRepository;
 use SakuKuRata\Repositories\TransactionRepository;
 use SakuKuRata\Repositories\WalletRepository;
+use SakuKuRata\Services\ReceiptStorage;
 use SakuKuRata\Services\TransactionService;
 
 /** Lapisan HTTP untuk transaksi. Semua route-nya dilindungi AuthMiddleware. */
@@ -26,7 +27,8 @@ final class TransactionController
         $this->transactions = new TransactionService(
             new TransactionRepository($pdo),
             new WalletRepository($pdo),
-            new CategoryRepository($pdo)
+            new CategoryRepository($pdo),
+            new ReceiptStorage(RECEIPT_DIR)
         );
     }
 

@@ -1,23 +1,48 @@
 import { useRef, useState } from 'react';
+import { receiptsApi } from '../../api/receipts.js';
 import { transactionsApi } from '../../api/transactions.js';
 import { CATEGORY_TYPES } from '../../lib/constants.js';
 import { ApiError } from '../../lib/api.js';
 import { focusFirstInvalid } from '../../lib/dom.js';
-import { todayISO } from '../../lib/format.js';
+import { formatDate, formatRupiah, todayISO } from '../../lib/format.js';
+import { newUuid } from '../../lib/uuid.js';
 import { pickFieldErrors, validateTransaction } from '../../lib/validators.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { useOffline } from '../../hooks/useOffline.js';
+import { useToast } from '../../hooks/useToast.js';
 import Alert from '../ui/Alert.jsx';
 import Button from '../ui/Button.jsx';
+import ConfirmDialog from '../ui/ConfirmDialog.jsx';
 import Modal from '../ui/Modal.jsx';
 import MoneyField from '../ui/MoneyField.jsx';
 import SelectField from '../ui/SelectField.jsx';
 import TextField from '../ui/TextField.jsx';
+import ReceiptField from './ReceiptField.jsx';
+import ReceiptViewerModal from './ReceiptViewerModal.jsx';
 import SetupNotice from './SetupNotice.jsx';
 
 const FIELDS = ['wallet_id', 'category_id', 'amount', 'transaction_date', 'note'];
+const OFFLINE_RECEIPT_NOTE =
+  'Foto struk membutuhkan internet. Transaksi yang dicatat offline disimpan tanpa struk; tambahkan strukmu lewat Ubah setelah online.';
 
-function TransactionForm({ transaction, wallets, categories, onClose, onSaved, onGone, onStale, onBusyChange }) {
-  const isEdit = Boolean(transaction);
+function TransactionForm({
+  transaction,
+  wallets,
+  categories,
+  onClose,
+  onSaved,
+  onStored,
+  onQueued,
+  onGone,
+  onStale,
+  onReceiptChanged,
+  onBusyChange,
+}) {
+  const { user } = useAuth();
+  const { isOffline, enqueue, storageAvailable } = useOffline();
+  const toast = useToast();
   const formRef = useRef(null);
+  const [clientUuid] = useState(newUuid); // satu UUID per pembukaan modal: kirim ulang tidak membuat data ganda
   const [values, setValues] = useState({
     wallet_id: transaction ? String(transaction.wallet_id) : wallets.length === 1 ? String(wallets[0].id) : '',
     category_id: transaction ? String(transaction.category_id) : '',
@@ -29,11 +54,96 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Struk
+  const [file, setFile] = useState(null);
+  const [receiptError, setReceiptError] = useState('');
+  const [stored, setStored] = useState(null); // transaksi sudah tersimpan di server tetapi unggah struknya gagal
+  const target = transaction ?? stored;
+  const [hasReceipt, setHasReceipt] = useState(Boolean(transaction?.has_receipt));
+  const [viewer, setViewer] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+
   const setField = (name, value) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }));
   };
   const handleChange = (event) => setField(event.target.name, event.target.value);
+
+  const receiptAlt = target
+    ? `Foto struk transaksi ${target.category_name} sebesar ${formatRupiah(target.amount)} tanggal ${formatDate(target.transaction_date)}`
+    : '';
+
+  /** Simpan di antrean IndexedDB (dengan client_uuid); dikirim otomatis saat online. */
+  async function queueOffline(body) {
+    if (!storageAvailable) {
+      setFormError('Penyimpanan offline tidak tersedia di browser ini, jadi transaksi belum bisa dicatat saat offline. Hubungkan internet lalu coba lagi.');
+      return;
+    }
+    const wallet = wallets.find((w) => w.id === body.wallet_id);
+    const category = categories.find((c) => c.id === body.category_id);
+    const item = {
+      client_uuid: clientUuid,
+      user_id: user.id,
+      status: 'pending',
+      error: null,
+      created_at: new Date().toISOString(),
+      payload: body,
+      display: {
+        wallet_name: wallet?.name ?? 'Dompet',
+        category_name: category?.name ?? 'Kategori',
+        type: category?.type ?? 'expense',
+      },
+    };
+    if (!(await enqueue(item))) {
+      setFormError('Transaksi gagal disimpan di perangkat ini. Silakan coba lagi.');
+      return;
+    }
+    onQueued(item, Boolean(file));
+  }
+
+  async function save(body) {
+    let saved;
+    try {
+      saved = target
+        ? await transactionsApi.update(target.id, body)
+        : await transactionsApi.create({ ...body, client_uuid: clientUuid });
+    } catch (err) {
+      if (!target && err instanceof ApiError && err.isNetworkError) {
+        await queueOffline(body); // koneksi putus tepat saat menyimpan
+        return;
+      }
+      const fieldErrors = err instanceof ApiError ? pickFieldErrors(err.errors, FIELDS) : {};
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors(fieldErrors);
+        if (err.status === 404) onStale(); // dompet/kategori sudah tidak ada: segarkan pilihan
+        focusFirstInvalid(formRef.current);
+      } else if (err instanceof ApiError && err.status === 404) {
+        onGone(err.message); // transaksi yang diubah sudah dihapus
+      } else {
+        setFormError(err.message || 'Gagal menyimpan transaksi. Silakan coba lagi.');
+      }
+      return;
+    }
+
+    if (file) {
+      try {
+        saved = await receiptsApi.upload(saved.id, file);
+      } catch (err) {
+        // Transaksi SUDAH tersimpan; hanya struknya yang gagal. Modal tetap terbuka agar bisa mencoba lagi.
+        setStored(saved);
+        onStored(saved);
+        const detail = err instanceof ApiError ? err.errors?.receipt || err.message : 'Terjadi kesalahan tak terduga.';
+        setReceiptError(
+          `Transaksi sudah tersimpan, tetapi foto struk belum terunggah. ${detail} Perbaiki lalu klik "Coba unggah lagi", atau pilih Batal untuk melewatinya.`,
+        );
+        focusFirstInvalid(formRef.current);
+        return;
+      }
+    }
+    onSaved(saved, Boolean(transaction));
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -41,6 +151,7 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
 
     const clientErrors = validateTransaction(values);
     setFormError('');
+    setReceiptError('');
     setErrors(clientErrors);
     if (Object.keys(clientErrors).length > 0) {
       focusFirstInvalid(formRef.current);
@@ -58,41 +169,41 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
     setLoading(true);
     onBusyChange(true);
     try {
-      const saved = isEdit ? await transactionsApi.update(transaction.id, body) : await transactionsApi.create(body);
-      onSaved(saved, isEdit);
-    } catch (err) {
-      const fieldErrors = err instanceof ApiError ? pickFieldErrors(err.errors, FIELDS) : {};
-      if (Object.keys(fieldErrors).length > 0) {
-        setErrors(fieldErrors);
-        if (err.status === 404) onStale(); // dompet/kategori sudah tidak ada: segarkan pilihan
-        focusFirstInvalid(formRef.current);
-      } else if (err instanceof ApiError && err.status === 404) {
-        onGone(err.message); // transaksi yang diubah sudah dihapus
-        return;
-      } else {
-        setFormError(err.message || 'Gagal menyimpan transaksi. Silakan coba lagi.');
-      }
+      if (!target && isOffline) await queueOffline(body);
+      else await save(body);
     } finally {
       setLoading(false);
       onBusyChange(false);
     }
   }
 
+  async function confirmRemoveReceipt() {
+    setRemoving(true);
+    setRemoveError('');
+    try {
+      await receiptsApi.remove(target.id);
+      setHasReceipt(false);
+      setConfirmRemove(false);
+      toast.success('Foto struk berhasil dihapus.');
+      onReceiptChanged();
+    } catch (err) {
+      setRemoveError(err.message || 'Gagal menghapus foto struk. Silakan coba lagi.');
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   const byType = (type) => categories.filter((c) => c.type === type);
+  const submitLabel = stored ? 'Coba unggah lagi' : target ? 'Simpan perubahan' : 'Tambah transaksi';
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
       {formError && <Alert variant="error">{formError}</Alert>}
+      {!target && isOffline && (
+        <Alert variant="info">Anda sedang offline. Transaksi akan disimpan di perangkat dan dikirim otomatis saat online.</Alert>
+      )}
 
-      <SelectField
-        label="Dompet"
-        name="wallet_id"
-        required
-        data-autofocus
-        value={values.wallet_id}
-        onChange={handleChange}
-        error={errors.wallet_id}
-      >
+      <SelectField label="Dompet" name="wallet_id" required data-autofocus value={values.wallet_id} onChange={handleChange} error={errors.wallet_id}>
         <option value="">Pilih dompet</option>
         {wallets.map((w) => (
           <option key={w.id} value={w.id}>
@@ -125,25 +236,9 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
         )}
       </SelectField>
 
-      <MoneyField
-        label="Nominal"
-        name="amount"
-        placeholder="0"
-        required
-        value={values.amount}
-        onChange={(digits) => setField('amount', digits)}
-        error={errors.amount}
-      />
+      <MoneyField label="Nominal" name="amount" placeholder="0" required value={values.amount} onChange={(digits) => setField('amount', digits)} error={errors.amount} />
 
-      <TextField
-        label="Tanggal"
-        name="transaction_date"
-        type="date"
-        required
-        value={values.transaction_date}
-        onChange={handleChange}
-        error={errors.transaction_date}
-      />
+      <TextField label="Tanggal" name="transaction_date" type="date" required value={values.transaction_date} onChange={handleChange} error={errors.transaction_date} />
 
       <TextField
         label="Catatan (opsional)"
@@ -156,6 +251,20 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
         error={errors.note}
       />
 
+      <ReceiptField
+        file={file}
+        onFileChange={setFile}
+        error={receiptError}
+        disabled={isOffline}
+        disabledReason={OFFLINE_RECEIPT_NOTE}
+        existing={target && hasReceipt ? { src: receiptsApi.url(target.id), alt: receiptAlt } : null}
+        onViewExisting={() => setViewer(true)}
+        onDeleteExisting={() => {
+          setRemoveError('');
+          setConfirmRemove(true);
+        }}
+      />
+
       <p className="sr-only" role="status">
         {loading ? 'Sedang menyimpan transaksi' : ''}
       </p>
@@ -163,20 +272,50 @@ function TransactionForm({ transaction, wallets, categories, onClose, onSaved, o
         <Button variant="secondary" onClick={onClose} disabled={loading}>
           Batal
         </Button>
-        <Button type="submit" loading={loading} loadingText="Menyimpan...">
-          {isEdit ? 'Simpan perubahan' : 'Tambah transaksi'}
+        <Button type="submit" loading={loading} loadingText={stored ? 'Mengunggah...' : 'Menyimpan...'}>
+          {submitLabel}
         </Button>
       </div>
+
+      <ReceiptViewerModal open={viewer} src={target ? receiptsApi.url(target.id) : ''} alt={receiptAlt} onClose={() => setViewer(false)} />
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Hapus foto struk?"
+        confirmLabel="Hapus foto struk"
+        loadingText="Menghapus..."
+        loading={removing}
+        error={removeError}
+        onConfirm={confirmRemoveReceipt}
+        onCancel={() => setConfirmRemove(false)}
+      >
+        <p>Foto struk transaksi ini akan dihapus permanen dari server. Data transaksinya tidak berubah.</p>
+      </ConfirmDialog>
     </form>
   );
 }
 
 /**
- * Modal tambah (transaction = null) / ubah transaksi.
+ * Modal tambah (transaction = null) / ubah transaksi, dengan foto struk opsional.
  * Jika belum ada dompet atau kategori, yang tampil adalah arahan untuk membuatnya dulu.
- * onSaved(transaction, isEdit), onGone(pesan), onStale() = segarkan daftar dompet/kategori.
+ *  onSaved(transaction, isEdit)   semua selesai
+ *  onStored(transaction)          transaksi tersimpan tetapi unggah struk gagal (modal tetap terbuka)
+ *  onQueued(item, hadFile)        dicatat offline di antrean
+ *  onReceiptChanged()             struk dihapus dari server
+ *  onGone(pesan), onStale()       data sudah tidak ada / segarkan pilihan dompet & kategori
  */
-export default function TransactionFormModal({ open, transaction, wallets, categories, onClose, onSaved, onGone, onStale }) {
+export default function TransactionFormModal({
+  open,
+  transaction,
+  wallets,
+  categories,
+  onClose,
+  onSaved,
+  onStored,
+  onQueued,
+  onGone,
+  onStale,
+  onReceiptChanged,
+}) {
   const [busy, setBusy] = useState(false);
   const needWallet = wallets.length === 0;
   const needCategory = categories.length === 0;
@@ -206,8 +345,11 @@ export default function TransactionFormModal({ open, transaction, wallets, categ
           categories={categories}
           onClose={onClose}
           onSaved={onSaved}
+          onStored={onStored}
+          onQueued={onQueued}
           onGone={onGone}
           onStale={onStale}
+          onReceiptChanged={onReceiptChanged}
           onBusyChange={setBusy}
         />
       )}

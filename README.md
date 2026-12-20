@@ -1,7 +1,7 @@
 # SakuKuRata
 
 Web pencatat keuangan pribadi (Final Project Pemrograman Web, tema T3 Financial Tracker).
-Tahap ini: backend (PHP + PDO + MySQL), database, kerangka frontend (React + Vite + Tailwind) dengan login/register, fitur Dompet dan Kategori, pencatatan Transaksi, serta **ringkasan Dasbor dengan filter dompet/tanggal dan grafik pengeluaran per kategori** (backend + tampilan).
+Tahap ini: backend (PHP + PDO + MySQL), database, frontend (React + Vite + Tailwind) dengan login/register, Dompet, Kategori, Transaksi, ringkasan Dasbor dengan filter dan grafik, **foto struk**, serta **PWA yang bisa dipasang dan tetap jalan offline** (antrean transaksi di IndexedDB).
 
 Nama repository: `FP_<NRP1>_<NRP2>_SakuKuRata` di organization `IF-Pemrograman-Web`.
 
@@ -85,6 +85,9 @@ Balasan selalu JSON: `{ success, message, data }` atau `{ success:false, message
 | POST | `/api/transactions` | **ya** | Body `wallet_id`, `category_id`, `amount` (bulat > 0), `transaction_date` (YYYY-MM-DD), `note` (opsional), `client_uuid` (opsional) |
 | PUT | `/api/transactions/{id}` | **ya** | Ubah semua field di atas (kecuali `client_uuid`) |
 | DELETE | `/api/transactions/{id}` | **ya** | Hapus transaksi |
+| POST | `/api/transactions/{id}/receipt` | **ya** | Unggah/ganti foto struk (`multipart/form-data`, field `receipt`; JPG/PNG/WebP, maks 2 MB). Pemilik saja |
+| GET | `/api/transactions/{id}/receipt` | **ya** | Tampilkan gambar struk (`Cache-Control: private, no-store`). 404 bila bukan milik user atau belum ada |
+| DELETE | `/api/transactions/{id}/receipt` | **ya** | Hapus foto struk (file ikut dihapus) |
 | GET | `/api/summary` | **ya** | Ringkasan Dasbor: `total_balance`, `total_income`, `total_expense`, `transaction_count`, `expense_by_category` (`[{category_id, category_name, total, count}]`, terbesar dulu), `recent_transactions` (`?limit=` 1-50, bawaan 10). Filter opsional `wallet_id`, `from`, `to` (juga `category_id`, `type`) |
 
 Data dompet/kategori hanya milik user di session: id milik user lain dibalas **404** (bukan 403/409), dan nama dompet/kategori tidak membedakan huruf besar-kecil. Endpoint berikutnya wajib memakai `AuthMiddleware` (lihat `src/routes.php`) dan selalu memfilter `user_id` dari session.
@@ -106,6 +109,21 @@ curl -c jar -H "Content-Type: application/json" \
   -d '{"email":"demo@sakukurata.test","password":"password123"}' http://127.0.0.1:8000/api/auth/login
 curl -b jar http://127.0.0.1:8000/api/auth/me
 ```
+
+## Foto struk
+
+- File disimpan di `backend/storage/receipts/` (di luar document root) dengan **nama acak** (`<32 heksadesimal>.jpg|png|webp`). Tidak ada URL langsung ke folder itu; gambar hanya dilayani lewat `GET /api/transactions/{id}/receipt` setelah login dan hanya untuk pemilik transaksi.
+- Isi file diperiksa dari byte-nya (`getimagesize` + `fileinfo`), **bukan** ekstensi atau `Content-Type` kiriman klien. Hanya JPG, PNG, dan WebP sampai **2 MB**. SVG (bisa berisi skrip), teks, GIF/BMP, file kosong, dan file palsu ditolak dengan pesan jelas (422; terlalu besar = 413). Ekstensi file disimpan sesuai isi, bukan nama asli.
+- Struk diganti = file lama dihapus; transaksi dihapus = file struknya ikut dihapus. File baru disimpan dulu sebelum yang lama dihapus, sehingga kegagalan di tengah jalan tidak menghilangkan struk yang ada.
+- Pengaturan server: `upload_max_filesize` minimal 2M dan `post_max_size` minimal 3M di PHP (bawaan PHP sudah cukup). Di Nginx tambahkan `client_max_body_size 3m;` (bawaannya 1 MB akan menolak unggahan 2 MB).
+
+## Offline dan PWA
+
+- Aplikasi bisa dipasang (manifest + ikon 192x192, 512x512, dan maskable) dan file tampilannya di-cache oleh service worker (`vite-plugin-pwa`). **Request `/api` dan foto struk tidak pernah di-cache**: tidak ada runtime caching, dan alamat `/api/*` dikecualikan dari fallback navigasi.
+- Service worker hanya aktif di **HTTPS** (atau `localhost`). Coba lewat `npm run build && npm run preview` (bukan `npm run dev`).
+- Data terakhir (profil, ringkasan, transaksi terbaru, dompet, kategori) disimpan per user di IndexedDB. Saat offline, data itu ditampilkan dengan pemberitahuan; filter, ubah/hapus, dan foto struk dinonaktifkan. Internet mati **tidak** melempar pengguna ke login; hanya balasan 401 yang membersihkan data lokal dan meminta login.
+- Transaksi baru tanpa struk tetap bisa dicatat offline: disimpan di antrean IndexedDB dengan `client_uuid`, tampil "Menunggu sinkron", dan ikut dihitung di kartu serta grafik. Saat online antrean dikirim satu per satu; UUID yang sudah pernah masuk dijawab server dengan transaksi lama sehingga tidak dobel. Yang ditolak server ditandai gagal dan bisa dibuang.
+- **Logout selalu membersihkan semua data lokal** (profil, cache, antrean), juga saat offline.
 
 ## Keputusan desain
 

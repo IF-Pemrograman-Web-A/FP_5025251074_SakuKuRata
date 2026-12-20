@@ -1,10 +1,16 @@
 // Helper fetch tunggal untuk SEMUA request ke backend.
 // - selalu mengirim cookie session (credentials: 'include')
-// - body objek otomatis dikirim sebagai JSON; FormData dikirim apa adanya (upload struk nanti)
+// - body objek otomatis dikirim sebagai JSON; FormData dikirim apa adanya (unggah foto struk)
 // - mengembalikan field `data` dari balasan { success, message, data }
 // - melempar ApiError (message, status, errors per field) untuk semua kegagalan
+// - melaporkan keterjangkauan server (ada balasan = online, gagal terhubung = offline) ke penangan koneksi
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/+$/, '');
+
+/** Alamat lengkap untuk path API, mis. untuk src gambar: apiUrl('/transactions/1/receipt'). */
+export function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
 
 export class ApiError extends Error {
   /**
@@ -24,6 +30,7 @@ export class ApiError extends Error {
 }
 
 let unauthorizedHandler = null;
+let connectivityHandler = null;
 
 /** Dipanggil saat API membalas 401 (sesi habis). Mengembalikan fungsi untuk melepas handler. */
 export function setUnauthorizedHandler(handler) {
@@ -33,8 +40,17 @@ export function setUnauthorizedHandler(handler) {
   };
 }
 
+/** Dipanggil dengan true saat server membalas (status apa pun) dan false saat gagal terhubung. */
+export function setConnectivityHandler(handler) {
+  connectivityHandler = handler;
+  return () => {
+    if (connectivityHandler === handler) connectivityHandler = null;
+  };
+}
+
 function fallbackMessage(status) {
   if (status === 404) return 'Data yang diminta tidak ditemukan.';
+  if (status === 413) return 'Ukuran data terlalu besar.';
   if (status >= 500) return 'Server sedang bermasalah. Coba lagi beberapa saat lagi.';
   return 'Terjadi kesalahan. Silakan coba lagi.';
 }
@@ -49,7 +65,7 @@ export async function request(path, { method = 'GET', body, signal, skipUnauthor
   let payload;
 
   if (body instanceof FormData) {
-    payload = body;
+    payload = body; // browser mengisi Content-Type multipart beserta boundary-nya
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
@@ -59,7 +75,7 @@ export async function request(path, { method = 'GET', body, signal, skipUnauthor
 
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(apiUrl(path), {
       method,
       headers,
       body: payload,
@@ -68,8 +84,10 @@ export async function request(path, { method = 'GET', body, signal, skipUnauthor
     });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
+    connectivityHandler?.(false);
     throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.');
   }
+  connectivityHandler?.(true);
 
   let json = null;
   try {

@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { walletsApi } from '../api/wallets.js';
 import { formatRupiah } from '../lib/format.js';
+import { fetchWalletsCached } from '../lib/offlineData.js';
 import { useApiResource } from '../hooks/useApiResource.js';
+import { useAuth } from '../hooks/useAuth.js';
+import { useOffline } from '../hooks/useOffline.js';
 import { usePageTitle } from '../hooks/usePageTitle.js';
+import { useReloadOnReconnect } from '../hooks/useReloadOnReconnect.js';
 import { useToast } from '../hooks/useToast.js';
 import WalletCard from '../components/wallets/WalletCard.jsx';
 import WalletFormModal from '../components/wallets/WalletFormModal.jsx';
@@ -17,7 +21,12 @@ import { PlusIcon, WalletIcon } from '../components/ui/icons.jsx';
 export default function WalletsPage() {
   usePageTitle('Dompet');
   const toast = useToast();
-  const { data, status, error, reload, retry } = useApiResource(walletsApi.list);
+  const { user } = useAuth();
+  const { isOffline } = useOffline();
+  const userId = user?.id ?? null;
+  const fetchWallets = useCallback((signal) => fetchWalletsCached(userId, signal), [userId]);
+  const { data, status, error, reload, retry } = useApiResource(fetchWallets);
+  useReloadOnReconnect(reload);
 
   const [form, setForm] = useState({ open: false, wallet: null });
   const [toDelete, setToDelete] = useState(null);
@@ -70,10 +79,15 @@ export default function WalletsPage() {
   return (
     <>
       <PageHeader title="Dompet" description="Kelola dompet tunai, bank, dan e-wallet Anda.">
-        <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate}>
+        <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate} disabled={isOffline}>
           Tambah dompet
         </Button>
       </PageHeader>
+      {isOffline && (
+        <p className="-mt-3 mb-5 text-sm font-medium text-amber-900">
+          Offline: menampilkan dompet terakhir yang tersimpan. Tambah, ubah, dan hapus dompet membutuhkan internet.
+        </p>
+      )}
 
       {status === 'loading' && (
         <ListSkeleton label="Memuat dompet..." className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" />
@@ -86,7 +100,7 @@ export default function WalletsPage() {
           title="Belum ada dompet"
           description="Tambahkan dompet pertama Anda, misalnya uang tunai di tangan atau rekening bank."
           action={
-            <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate}>
+            <Button icon={<PlusIcon className="h-5 w-5" />} onClick={openCreate} disabled={isOffline}>
               Tambah dompet pertama
             </Button>
           }
@@ -102,7 +116,7 @@ export default function WalletsPage() {
           </section>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {wallets.map((wallet) => (
-              <WalletCard key={wallet.id} wallet={wallet} onEdit={openEdit} onDelete={askDelete} />
+              <WalletCard key={wallet.id} wallet={wallet} onEdit={openEdit} onDelete={askDelete} disabled={isOffline} />
             ))}
           </ul>
         </>

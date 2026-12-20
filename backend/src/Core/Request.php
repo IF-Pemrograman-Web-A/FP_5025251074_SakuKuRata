@@ -40,6 +40,22 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
+    /** Satu file unggahan (multipart) dari $_FILES, atau null jika tidak ada / bentuknya tidak wajar. */
+    public function file(string $key): ?array
+    {
+        $file = $_FILES[$key] ?? null;
+        if (!is_array($file) || !isset($file['error']) || is_array($file['error'])) {
+            return null;
+        }
+        return $file;
+    }
+
+    /** Ukuran body permintaan menurut header Content-Length (0 jika tidak ada). */
+    public function contentLength(): int
+    {
+        return (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    }
+
     /** Body JSON sebagai array. Body kosong = array kosong. */
     public function body(): array
     {

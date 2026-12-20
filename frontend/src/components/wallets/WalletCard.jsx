@@ -6,7 +6,8 @@ import { BankIcon, BanknotesIcon, PencilIcon, PhoneIcon, TrashIcon } from '../ui
 
 const TYPE_ICON = { cash: BanknotesIcon, bank: BankIcon, ewallet: PhoneIcon };
 
-export default function WalletCard({ wallet, onEdit, onDelete }) {
+/** disabled (offline): ubah dan hapus butuh internet. */
+export default function WalletCard({ wallet, onEdit, onDelete, disabled = false }) {
   const Icon = TYPE_ICON[wallet.type] ?? BanknotesIcon;
   const negative = wallet.balance < 0;
 
@@ -55,6 +56,7 @@ export default function WalletCard({ wallet, onEdit, onDelete }) {
           className="flex-1"
           icon={<PencilIcon className="h-4 w-4" />}
           aria-label={`Ubah dompet ${wallet.name}`}
+          disabled={disabled}
           onClick={() => onEdit(wallet)}
         >
           Ubah
@@ -65,6 +67,7 @@ export default function WalletCard({ wallet, onEdit, onDelete }) {
           className="flex-1"
           icon={<TrashIcon className="h-4 w-4" />}
           aria-label={`Hapus dompet ${wallet.name}`}
+          disabled={disabled}
           onClick={() => onDelete(wallet)}
         >
           Hapus

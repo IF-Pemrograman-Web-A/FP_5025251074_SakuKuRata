@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { categoriesApi } from '../api/categories.js';
-import { summaryApi } from '../api/summary.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { transactionsApi } from '../api/transactions.js';
-import { walletsApi } from '../api/wallets.js';
 import {
   DEFAULT_LIMIT,
   describeFilters,
@@ -12,13 +9,18 @@ import {
   toSummaryParams,
 } from '../lib/filters.js';
 import { formatDate, formatDateLong, formatRupiah, todayISO } from '../lib/format.js';
+import { fetchCategoriesCached, fetchSummaryCached, fetchWalletsCached } from '../lib/offlineData.js';
+import { applyPendingToSummary } from '../lib/offlineSummary.js';
 import { useApiResource } from '../hooks/useApiResource.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { useOffline } from '../hooks/useOffline.js';
 import { usePageTitle } from '../hooks/usePageTitle.js';
+import { useReloadOnReconnect } from '../hooks/useReloadOnReconnect.js';
 import { useToast } from '../hooks/useToast.js';
 import DashboardFilters from '../components/dashboard/DashboardFilters.jsx';
 import ExpenseSection from '../components/dashboard/ExpenseSection.jsx';
 import SummaryCards, { DashboardSkeleton } from '../components/dashboard/SummaryCards.jsx';
+import FailedSyncList from '../components/transactions/FailedSyncList.jsx';
 import SetupNotice from '../components/transactions/SetupNotice.jsx';
 import TransactionFormModal from '../components/transactions/TransactionFormModal.jsx';
 import TransactionItem from '../components/transactions/TransactionItem.jsx';
@@ -33,17 +35,33 @@ export default function DashboardPage() {
   usePageTitle('Dasbor');
   const { user } = useAuth();
   const toast = useToast();
+  const { isOffline, queue, syncVersion, discard } = useOffline();
+  const userId = user?.id ?? null;
 
-  // Filter yang sedang berlaku (diubah lewat tombol Terapkan/Reset) dan jumlah baris daftar
+  // Filter yang dipilih pengguna. Saat offline filter dinonaktifkan: yang tampil data terakhir tanpa filter.
   const [applied, setApplied] = useState(EMPTY_FILTERS);
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
+  const effective = isOffline ? EMPTY_FILTERS : applied;
 
-  // Ringkasan mengikuti filter: berganti filter = request baru tanpa reload halaman
-  const params = useMemo(() => toSummaryParams(applied, limit), [applied, limit]);
-  const fetchSummary = useCallback((signal) => summaryApi.get(params, signal), [params]);
+  // Ringkasan mengikuti filter; setiap data disimpan ke IndexedDB dan dipakai lagi bila server tidak terjangkau
+  const params = useMemo(() => toSummaryParams(effective, limit), [effective, limit]);
+  const fetchSummary = useCallback((signal) => fetchSummaryCached(userId, params, signal), [userId, params]);
+  const fetchWallets = useCallback((signal) => fetchWalletsCached(userId, signal), [userId]);
+  const fetchCategories = useCallback((signal) => fetchCategoriesCached(userId, signal), [userId]);
   const summary = useApiResource(fetchSummary);
-  const wallets = useApiResource(walletsApi.list);
-  const categories = useApiResource(categoriesApi.list);
+  const wallets = useApiResource(fetchWallets);
+  const categories = useApiResource(fetchCategories);
+
+  // Koneksi kembali: muat ulang data dari server; setelah sinkronisasi antrean: muat ulang ringkasan
+  useReloadOnReconnect(summary.reload, wallets.reload, categories.reload);
+  const seenSync = useRef(syncVersion);
+  const reloadSummary = summary.reload;
+  useEffect(() => {
+    if (syncVersion !== seenSync.current) {
+      seenSync.current = syncVersion;
+      reloadSummary();
+    }
+  }, [syncVersion, reloadSummary]);
 
   const walletList = wallets.data?.wallets ?? [];
   const categoryList = categories.data ?? [];
@@ -51,9 +69,9 @@ export default function DashboardPage() {
   const missingWallet = wallets.status === 'ready' && walletList.length === 0;
   const missingCategory = categories.status === 'ready' && categoryList.length === 0;
 
-  const walletName = walletList.find((w) => String(w.id) === applied.wallet_id)?.name;
-  const filtersActive = hasActiveFilters(applied);
-  const filterText = describeFilters(applied, walletName);
+  const walletName = walletList.find((w) => String(w.id) === effective.wallet_id)?.name;
+  const filtersActive = hasActiveFilters(effective);
+  const filterText = describeFilters(effective, walletName);
 
   const [form, setForm] = useState({ open: false, transaction: null });
   const [toDelete, setToDelete] = useState(null);
@@ -98,6 +116,20 @@ export default function DashboardPage() {
     summary.reload(); // kartu, grafik, dan daftar diperbarui dengan filter yang sedang berlaku
   }
 
+  // Transaksi sudah tersimpan tetapi foto struknya gagal: modal tetap terbuka, daftar tetap diperbarui
+  function handleStored() {
+    summary.reload();
+  }
+
+  function handleQueued(item, hadFile) {
+    closeForm();
+    toast.info(
+      hadFile
+        ? 'Anda sedang offline. Transaksi disimpan di perangkat TANPA foto struk dan akan dikirim saat online; tambahkan struknya lewat Ubah setelah itu.'
+        : 'Anda sedang offline. Transaksi disimpan di perangkat dan akan dikirim otomatis saat online.',
+    );
+  }
+
   function handleGone(message) {
     closeForm();
     toast.error(message);
@@ -107,6 +139,11 @@ export default function DashboardPage() {
   function handleStale() {
     wallets.reload();
     categories.reload();
+  }
+
+  async function discardQueued(item) {
+    await discard(item.client_uuid);
+    toast.info('Transaksi offline dibuang.');
   }
 
   function askDelete(transaction) {
@@ -135,10 +172,12 @@ export default function DashboardPage() {
     }
   }
 
-  const data = summary.data;
+  // Transaksi offline yang menunggu sinkron ikut dihitung di kartu, grafik, dan daftar
+  const data = useMemo(() => applyPendingToSummary(summary.data, queue, effective), [summary.data, queue, effective]);
+  const failed = queue.filter((q) => q.status === 'failed');
   const refreshing = summary.status === 'loading' && Boolean(data);
   const recent = data?.recent_transactions ?? [];
-  const balanceNote = applied.wallet_id ? `Dompet: ${walletName ?? 'terpilih'}` : 'Gabungan semua dompet';
+  const balanceNote = effective.wallet_id ? `Dompet: ${walletName ?? 'terpilih'}` : 'Gabungan semua dompet';
   const periodNote = filterText ?? 'Seluruh transaksi';
 
   return (
@@ -153,7 +192,16 @@ export default function DashboardPage() {
         <SetupNotice needWallet={missingWallet} needCategory={missingCategory} className="mb-6" />
       )}
 
-      <DashboardFilters wallets={walletList} applied={applied} onApply={applyFilters} onReset={resetFilters} loading={refreshing} />
+      <FailedSyncList items={failed} onDiscard={discardQueued} />
+
+      <DashboardFilters
+        wallets={walletList}
+        applied={effective}
+        onApply={applyFilters}
+        onReset={resetFilters}
+        loading={refreshing}
+        disabled={isOffline}
+      />
       <p aria-live="polite" className="mb-6 mt-3 min-h-5 text-sm text-slate-700">
         {filterText && (
           <>
@@ -213,7 +261,14 @@ export default function DashboardPage() {
               <>
                 <ul className="divide-y divide-emerald-100 rounded-2xl border border-emerald-100 bg-white shadow-sm">
                   {recent.map((transaction) => (
-                    <TransactionItem key={transaction.id} transaction={transaction} onEdit={openForm} onDelete={askDelete} />
+                    <TransactionItem
+                      key={transaction.id}
+                      transaction={transaction}
+                      onEdit={openForm}
+                      onDelete={askDelete}
+                      onDiscard={discardQueued}
+                      disabled={isOffline}
+                    />
                   ))}
                 </ul>
                 {data.transaction_count > recent.length && (
@@ -221,7 +276,7 @@ export default function DashboardPage() {
                     <p className="text-sm text-slate-600">
                       Menampilkan {recent.length} dari {data.transaction_count} transaksi{filtersActive ? ' sesuai filter' : ' terbaru'}.
                     </p>
-                    {limit < MAX_LIMIT ? (
+                    {isOffline ? null : limit < MAX_LIMIT ? (
                       <Button variant="secondary" size="sm" className="mt-2" onClick={() => setLimit((l) => Math.min(MAX_LIMIT, l + DEFAULT_LIMIT))}>
                         Tampilkan lebih banyak
                       </Button>
@@ -243,8 +298,11 @@ export default function DashboardPage() {
         categories={categoryList}
         onClose={closeForm}
         onSaved={handleSaved}
+        onStored={handleStored}
+        onQueued={handleQueued}
         onGone={handleGone}
         onStale={handleStale}
+        onReceiptChanged={handleStored}
       />
 
       <ConfirmDialog
@@ -260,8 +318,9 @@ export default function DashboardPage() {
         {toDelete && (
           <p>
             Transaksi <strong>{toDelete.category_name}</strong> sebesar <strong>{formatRupiah(toDelete.amount)}</strong>{' '}
-            pada {formatDate(toDelete.transaction_date)} akan dihapus permanen. Saldo dompet{' '}
-            <strong>{toDelete.wallet_name}</strong> dihitung ulang otomatis.
+            pada {formatDate(toDelete.transaction_date)} akan dihapus permanen
+            {toDelete.has_receipt ? ', termasuk foto struknya' : ''}. Saldo dompet <strong>{toDelete.wallet_name}</strong> dihitung
+            ulang otomatis.
           </p>
         )}
       </ConfirmDialog>

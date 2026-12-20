@@ -24,7 +24,8 @@ final class TransactionService
     public function __construct(
         private readonly TransactionRepository $transactions,
         private readonly WalletRepository $wallets,
-        private readonly CategoryRepository $categories
+        private readonly CategoryRepository $categories,
+        private readonly ?ReceiptStorage $receipts = null
     ) {
         $this->filters = new TransactionFilters($wallets, $categories);
     }
@@ -111,7 +112,9 @@ final class TransactionService
     public function delete(int $userId, int $id): void
     {
         $this->transactions->findOwned($id, $userId) ?? throw $this->notFound();
+        $receipt = $this->transactions->receiptPathOf($id, $userId);
         $this->transactions->delete($id, $userId);
+        $this->receipts?->delete($receipt); // file struk ikut dihapus bersama transaksinya
     }
 
     /**

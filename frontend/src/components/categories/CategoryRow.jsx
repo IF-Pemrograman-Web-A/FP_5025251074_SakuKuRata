@@ -3,7 +3,8 @@ import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
 import { PencilIcon, TrashIcon } from '../ui/icons.jsx';
 
-export default function CategoryRow({ category, onEdit, onDelete }) {
+/** disabled (offline): ubah dan hapus butuh internet. */
+export default function CategoryRow({ category, onEdit, onDelete, disabled = false }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:px-5">
       <div className="min-w-0 flex-1 basis-48">
@@ -21,6 +22,7 @@ export default function CategoryRow({ category, onEdit, onDelete }) {
           size="sm"
           icon={<PencilIcon className="h-4 w-4" />}
           aria-label={`Ubah kategori ${category.name}`}
+          disabled={disabled}
           onClick={() => onEdit(category)}
         >
           Ubah
@@ -30,6 +32,7 @@ export default function CategoryRow({ category, onEdit, onDelete }) {
           size="sm"
           icon={<TrashIcon className="h-4 w-4" />}
           aria-label={`Hapus kategori ${category.name}`}
+          disabled={disabled}
           onClick={() => onDelete(category)}
         >
           Hapus

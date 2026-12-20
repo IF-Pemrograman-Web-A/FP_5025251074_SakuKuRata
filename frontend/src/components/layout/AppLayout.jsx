@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
-import Alert from '../ui/Alert.jsx';
+import { useOffline } from '../../hooks/useOffline.js';
+import { useToast } from '../../hooks/useToast.js';
 import Button from '../ui/Button.jsx';
+import ConfirmDialog from '../ui/ConfirmDialog.jsx';
 import { DashboardIcon, LogoutIcon, TagIcon, WalletIcon } from '../ui/icons.jsx';
 import Logo from '../ui/Logo.jsx';
+import OfflineBanner from './OfflineBanner.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dasbor', icon: DashboardIcon, end: true },
@@ -22,22 +25,27 @@ const mobileLink = ({ isActive }) =>
     isActive ? 'text-emerald-800' : 'text-slate-600 hover:text-emerald-800'
   }`;
 
-/** Kerangka halaman utama: skip link, header + tombol keluar, menu (atas di desktop, bawah di HP). */
+/** Kerangka halaman utama: skip link, header + tombol keluar, banner offline, menu (atas di desktop, bawah di HP). */
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const { pendingCount } = useOffline();
+  const toast = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
-  async function handleLogout() {
+  async function doLogout() {
+    setConfirmLogout(false);
     setLoggingOut(true);
-    setLogoutError('');
-    try {
-      await logout(); // sukses: ProtectedRoute otomatis mengarahkan ke /login
-    } catch (err) {
-      setLogoutError(err.message || 'Gagal keluar. Silakan coba lagi.');
-      setLoggingOut(false);
+    const { serverLoggedOut } = await logout(); // data lokal dibersihkan dalam kondisi apa pun
+    if (!serverLoggedOut) {
+      toast.info(
+        'Anda sudah keluar di perangkat ini, tetapi server belum bisa dihubungi. Sesi di server berakhir otomatis, atau keluar lagi saat Anda online.',
+      );
     }
   }
+
+  // Transaksi offline yang belum tersinkron akan hilang bersama data lokal: minta konfirmasi dulu
+  const requestLogout = () => (pendingCount > 0 ? setConfirmLogout(true) : doLogout());
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -70,7 +78,7 @@ export default function AppLayout() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={handleLogout}
+              onClick={requestLogout}
               loading={loggingOut}
               loadingText="Keluar..."
               icon={<LogoutIcon className="h-4 w-4" />}
@@ -81,11 +89,7 @@ export default function AppLayout() {
         </div>
       </header>
 
-      {logoutError && (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-4">
-          <Alert variant="error">{logoutError}</Alert>
-        </div>
-      )}
+      <OfflineBanner />
 
       <main
         id="konten-utama"
@@ -108,6 +112,20 @@ export default function AppLayout() {
           ))}
         </div>
       </nav>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Keluar dan buang transaksi offline?"
+        confirmLabel="Tetap keluar"
+        loadingText="Keluar..."
+        onConfirm={doLogout}
+        onCancel={() => setConfirmLogout(false)}
+      >
+        <p>
+          Ada <strong>{pendingCount} transaksi</strong> yang belum tersinkron ke server. Jika Anda keluar sekarang,
+          transaksi itu akan hilang bersama data lokal. Sambungkan internet lebih dulu agar terkirim.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
