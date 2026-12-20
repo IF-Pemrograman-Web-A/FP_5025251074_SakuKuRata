@@ -1,0 +1,12 @@
+{
+  "name": "sakukurata",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SakuKuRata - Final Project Pemrograman Web (backend PHP, database MySQL, frontend React/Vite, uji API Postman + Newman)",
+  "scripts": {
+    "test:api": "newman run postman/SakuKuRata.postman_collection.json -e postman/SakuKuRata.local.postman_environment.json --color on"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3"
+  }
+}

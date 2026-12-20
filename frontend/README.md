@@ -11,7 +11,7 @@ Syarat: Node.js 20.19+ dan backend sudah berjalan di `http://127.0.0.1:8000` (li
 cd frontend
 npm install
 npm run dev        # http://localhost:5173 (service worker nonaktif di mode dev)
-npm run build      # hasil build di frontend/dist (+ sw.js dan manifest.webmanifest)
+npm run build      # hasil build disalin ke ../backend/public (index.html, assets/, sw.js, manifest.webmanifest)
 npm run preview    # http://localhost:4173, uji PWA/offline di sini
 ```
 

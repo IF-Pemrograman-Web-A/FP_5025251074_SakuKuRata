@@ -6,13 +6,12 @@ const VARIANTS = {
     'border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50 active:bg-emerald-100 disabled:text-slate-500',
   dangerOutline:
     'border border-red-200 bg-white text-red-800 hover:bg-red-50 active:bg-red-100 disabled:text-slate-500',
-  dangerOutline:
-    'border border-red-200 bg-white text-red-800 hover:bg-red-50 active:bg-red-100 disabled:text-slate-500',
   danger: 'bg-red-700 text-white hover:bg-red-800 active:bg-red-900 disabled:bg-red-700/70',
 };
 
 const SIZES = {
-  sm: 'min-h-10 px-3.5 py-2 text-sm',
+  // sm tetap 44px agar target sentuh nyaman di HP (termasuk tombol Ubah/Hapus di kartu dan baris).
+  sm: 'min-h-11 px-3.5 py-2 text-sm',
   md: 'min-h-11 px-5 py-2.5 text-base',
 };
 

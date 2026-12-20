@@ -49,7 +49,7 @@ export default function TextField({
           aria-required={required || undefined}
           className={`block min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-sm placeholder:text-slate-500 ${
             isPassword ? 'pr-12' : ''
-          } ${prefix ? 'pl-11' : ''} ${error ? 'border-red-600 bg-red-50/40' : 'border-slate-300 hover:border-slate-400'}`}
+          } ${prefix ? 'pl-11' : ''} ${error ? 'border-red-600 bg-red-50/40' : 'border-slate-400 hover:border-slate-600'}`}
           {...rest}
         />
         {isPassword && (
@@ -58,7 +58,7 @@ export default function TextField({
             onClick={() => setVisible((v) => !v)}
             aria-label={visible ? 'Sembunyikan password' : 'Tampilkan password'}
             aria-pressed={visible}
-            className="absolute inset-y-0 right-1 my-auto flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            className="absolute inset-y-0 right-1 my-auto flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           >
             {visible ? <EyeOffIcon /> : <EyeIcon />}
           </button>

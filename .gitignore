@@ -10,6 +10,15 @@ node_modules/
 vendor/
 frontend/dist/
 frontend/dev-dist/
+# Hasil `npm run build` frontend yang disalin ke backend/public (dibangun ulang saat deploy)
+backend/public/index.html
+backend/public/assets/
+backend/public/icons/
+backend/public/favicon.svg
+backend/public/sw.js
+backend/public/manifest.webmanifest
+backend/public/registerSW.js
+backend/public/workbox-*.js
 
 # Foto struk yang diunggah pengguna (folder tetap ada lewat .gitkeep)
 backend/storage/receipts/*

@@ -8,13 +8,22 @@ use PDO;
 /** Satu-satunya tempat query tabel wallets. Semua query difilter dengan user_id pemilik. */
 final class WalletRepository
 {
-    /** Saldo diambil dari view wallet_balances: saldo awal + pemasukan - pengeluaran. */
+    /** Saldo dihitung langsung dari transaksi: saldo awal + pemasukan - pengeluaran. */
     private const SELECT = 'SELECT w.id, w.name, w.type, w.initial_balance,
-            b.total_income, b.total_expense, b.balance,
+            COALESCE(b.total_income, 0) AS total_income,
+            COALESCE(b.total_expense, 0) AS total_expense,
+            CAST(w.initial_balance + COALESCE(b.total_income, 0) - COALESCE(b.total_expense, 0) AS SIGNED) AS balance,
             (SELECT COUNT(*) FROM transactions t WHERE t.wallet_id = w.id) AS transaction_count,
             w.created_at, w.updated_at
         FROM wallets w
-        JOIN wallet_balances b ON b.wallet_id = w.id';
+        LEFT JOIN (
+            SELECT t.wallet_id,
+                   CAST(COALESCE(SUM(CASE WHEN c.type = \'income\' THEN t.amount END), 0) AS SIGNED) AS total_income,
+                   CAST(COALESCE(SUM(CASE WHEN c.type = \'expense\' THEN t.amount END), 0) AS SIGNED) AS total_expense
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+            GROUP BY t.wallet_id
+        ) b ON b.wallet_id = w.id';
 
     public function __construct(private readonly PDO $pdo)
     {

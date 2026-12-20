@@ -70,7 +70,7 @@ export default function ReceiptField({
       </p>
 
       {existing && !file && (
-        <div className="mt-2 flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+        <div className="mt-2 flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 sm:flex-row sm:items-center">
           {brokenExisting ? (
             <p className="flex-1 text-sm text-slate-700">Foto struk tersimpan, tetapi tidak dapat dimuat sekarang (mungkin Anda sedang offline).</p>
           ) : (
@@ -81,7 +81,7 @@ export default function ReceiptField({
               className="h-20 w-20 shrink-0 rounded-lg border border-emerald-100 bg-white object-cover"
             />
           )}
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-wrap gap-2 sm:flex-col sm:flex-nowrap">
             <Button variant="secondary" size="sm" icon={<PhotoIcon className="h-4 w-4" />} onClick={onViewExisting} disabled={disabled || brokenExisting}>
               Lihat
             </Button>
@@ -108,17 +108,19 @@ export default function ReceiptField({
       />
 
       {file && previewUrl && (
-        <div className="mt-3 flex items-center gap-3 rounded-xl border border-emerald-100 bg-white p-3">
-          <img
-            src={previewUrl}
-            alt={`Pratinjau foto struk yang akan diunggah: ${file.name}`}
-            className="h-20 w-20 shrink-0 rounded-lg border border-emerald-100 object-cover"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-900">{file.name}</p>
-            <p className="text-sm text-slate-600">{formatBytes(file.size)}</p>
+        <div className="mt-3 flex flex-col gap-3 rounded-xl border border-emerald-100 bg-white p-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={previewUrl}
+              alt={`Pratinjau foto struk yang akan diunggah: ${file.name}`}
+              className="h-20 w-20 shrink-0 rounded-lg border border-emerald-100 object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="break-all text-sm font-medium text-slate-900">{file.name}</p>
+              <p className="text-sm text-slate-600">{formatBytes(file.size)}</p>
+            </div>
           </div>
-          <Button variant="dangerOutline" size="sm" icon={<TrashIcon className="h-4 w-4" />} onClick={clearSelection}>
+          <Button variant="dangerOutline" size="sm" icon={<TrashIcon className="h-4 w-4" />} className="self-start sm:ml-auto sm:self-auto" onClick={clearSelection}>
             Hapus pilihan
           </Button>
         </div>

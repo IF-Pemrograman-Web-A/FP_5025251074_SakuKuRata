@@ -1,4 +1,54 @@
-# Apache: arahkan semua request ke index.php (Nginx: lihat README)
-RewriteEngine On
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^ index.php [L]
+# SakuKuRata - aturan Apache untuk document root = backend/public
+# (frontend hasil build ada di folder ini: index.html, assets/, sw.js, manifest.webmanifest)
+
+Options -Indexes
+DirectoryIndex index.html index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pertahanan berlapis bila document root salah diarahkan ke atas backend/public:
+    # jangan pernah layani source, storage, database, atau file dot dari web.
+    RewriteRule ^(?:src|storage|vendor)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:database|frontend|postman|docs|deploy)(?:/|$) - [F,L,NC]
+    RewriteRule (^|/)\.(?!well-known) - [F,L]
+
+    # Semua endpoint API masuk ke front controller PHP.
+    RewriteRule ^api(?:/|$) index.php [L,QSA]
+
+    # File/folder yang benar-benar ada (aset build, ikon, sw.js, manifest) dilayani langsung.
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Aset yang tidak ada harus 404, bukan index.html.
+    RewriteRule ^assets/ - [R=404,L]
+    RewriteRule \.[A-Za-z0-9]+$ - [R=404,L]
+
+    # Semua rute aplikasi lain (mis. /dompet, /kategori, /login) dilayani SPA.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{DOCUMENT_ROOT}/index.html -f
+    RewriteRule ^ index.html [L]
+
+    # Sebelum frontend dibuild, biarkan router PHP membalas 404 JSON yang jelas.
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Dua file ini tidak boleh di-cache lama agar pembaruan PWA cepat terdeteksi.
+    <Files "sw.js">
+        Header set Cache-Control "no-cache"
+    </Files>
+    <Files "manifest.webmanifest">
+        Header set Cache-Control "no-cache"
+    </Files>
+</IfModule>
+
+# Produksi (HTTPS): aktifkan blok ini setelah sertifikat SSL terpasang.
+# <IfModule mod_rewrite.c>
+#     RewriteEngine On
+#     RewriteCond %{HTTPS} !=on
+#     RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+#     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+# </IfModule>

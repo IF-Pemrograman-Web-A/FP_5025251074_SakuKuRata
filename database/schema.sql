@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- ---------------------------------------------------------------
 -- wallets: dompet milik satu user. Saldo awal dalam rupiah bulat.
--- Saldo saat ini TIDAK disimpan, dihitung lewat view wallet_balances.
+-- Saldo saat ini TIDAK disimpan, dihitung dari transaksi di WalletRepository.
 -- ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS wallets (
     id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -89,24 +89,3 @@ CREATE TABLE IF NOT EXISTS transactions (
         REFERENCES categories (id, user_id) ON DELETE RESTRICT,
     CONSTRAINT chk_transactions_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- ---------------------------------------------------------------
--- wallet_balances: saldo = saldo awal + total pemasukan - total pengeluaran.
--- Dompet tanpa transaksi tetap muncul (LEFT JOIN) dengan saldo = saldo awal.
--- ---------------------------------------------------------------
-CREATE OR REPLACE VIEW wallet_balances AS
-SELECT
-    w.id AS wallet_id,
-    w.user_id,
-    w.initial_balance,
-    CAST(COALESCE(SUM(CASE WHEN c.type = 'income'  THEN t.amount END), 0) AS SIGNED) AS total_income,
-    CAST(COALESCE(SUM(CASE WHEN c.type = 'expense' THEN t.amount END), 0) AS SIGNED) AS total_expense,
-    CAST(
-        w.initial_balance
-        + COALESCE(SUM(CASE WHEN c.type = 'income'  THEN t.amount END), 0)
-        - COALESCE(SUM(CASE WHEN c.type = 'expense' THEN t.amount END), 0)
-    AS SIGNED) AS balance
-FROM wallets w
-LEFT JOIN transactions t ON t.wallet_id = w.id
-LEFT JOIN categories c   ON c.id = t.category_id
-GROUP BY w.id, w.user_id, w.initial_balance;

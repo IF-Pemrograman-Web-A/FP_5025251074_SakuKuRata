@@ -19,7 +19,8 @@ final class Session
         session_set_cookie_params([
             'lifetime' => $lifetime,
             'path' => '/',
-            'secure' => Env::get('APP_ENV', 'development') === 'production',
+            // SESSION_COOKIE_SECURE=true di produksi (HTTPS); bawaan mengikuti APP_ENV.
+            'secure' => Env::bool('SESSION_COOKIE_SECURE', Env::get('APP_ENV', 'development') === 'production'),
             'httponly' => true,
             'samesite' => Env::get('SESSION_SAMESITE', 'Lax'),
         ]);

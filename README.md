@@ -1,70 +1,110 @@
 # SakuKuRata
 
 Web pencatat keuangan pribadi (Final Project Pemrograman Web, tema T3 Financial Tracker).
-Tahap ini: backend (PHP + PDO + MySQL), database, frontend (React + Vite + Tailwind) dengan login/register, Dompet, Kategori, Transaksi, ringkasan Dasbor dengan filter dan grafik, **foto struk**, serta **PWA yang bisa dipasang dan tetap jalan offline** (antrean transaksi di IndexedDB).
+Backend PHP 8.1+ (tanpa framework, PDO + MySQL), database MySQL 8 / MariaDB 10.5+, frontend React + Vite + Tailwind CSS v4 + Recharts, dan PWA yang bisa dipasang serta tetap berjalan offline (antrean transaksi di IndexedDB).
 
-Nama repository: `FP_<NRP1>_<NRP2>_SakuKuRata` di organization `IF-Pemrograman-Web`.
+Fitur utama: login/registrasi, dompet (tunai, bank, e-wallet), kategori pemasukan/pengeluaran, transaksi dengan filter, ringkasan Dasbor (kartu, grafik pengeluaran per kategori, transaksi terbaru), **foto struk**, serta **mode offline**.
 
-## Struktur
+## Tautan dan lampiran
+
+Isi hanya jika benar-benar sudah tersedia. Sel yang dibiarkan kosong di bawah ini sengaja belum diisi.
+
+| Item | Tautan / keterangan |
+|---|---|
+| URL aplikasi online | |
+| Video demo | |
+| Laporan PDF | |
+| Nama repository | `FP_<NRP1>_<NRP2>_SakuKuRata` (organization `IF-Pemrograman-Web`) |
+
+## Struktur repositori
 
 ```
 SakuKuRata/
 ├── backend/
-│   ├── public/          <- document root (index.php, .htaccess)
+│   ├── public/          <- document root: index.php, .htaccess, hasil build frontend (index.html, assets/, sw.js, manifest)
 │   ├── src/
-│   │   ├── Core/        Env, Database, Request, Response, Router, RouteParams, Session, Validator, Cors, ErrorHandler
+│   │   ├── Core/        Env, Database, Request, Response, Router, RouteParams, Session, Validator, Cors, ErrorHandler, HttpException
 │   │   ├── Middleware/  AuthMiddleware, CsrfMiddleware
-│   │   ├── Controllers/ lapisan HTTP (Health, Auth, Wallet, Category, Transaction, Summary)
-│   │   ├── Services/    aturan bisnis (Auth, Wallet, Category, Transaction, Summary, TransactionFilters)
+│   │   ├── Controllers/ Health, Auth, Wallet, Category, Transaction, Receipt, Summary
+│   │   ├── Services/    aturan bisnis (Auth, Wallet, Category, Transaction, TransactionFilters, Summary, Receipt, ReceiptStorage)
 │   │   ├── Repositories/ query SQL (User, Wallet, Category, Transaction)
 │   │   ├── bootstrap.php, routes.php
 │   ├── storage/receipts/ foto struk (di luar document root, dilayani lewat API terotorisasi)
 │   └── .env.example
 ├── database/            schema.sql, seed.sql
 ├── frontend/            React + Vite + Tailwind (lihat frontend/README.md)
+├── postman/             koleksi + environment + fixtures untuk uji API
+├── deploy/              nginx.conf.example
+├── docs/                DEPLOYMENT.md
+├── package.json         script `npm run test:api` (Newman)
+├── .htaccess            cadangan SPA/rewrite bila document root tidak bisa diubah ke backend/public
 └── .gitignore
 ```
 
-## Menjalankan
+## ERD
 
-Syarat: PHP 8.1+ (ekstensi `pdo_mysql`), MySQL 8 / MariaDB 10.5+.
+```mermaid
+erDiagram
+    USERS ||--o{ WALLETS : "memiliki"
+    USERS ||--o{ CATEGORIES : "memiliki"
+    USERS ||--o{ TRANSACTIONS : "mencatat"
+    WALLETS ||--o{ TRANSACTIONS : "dipakai"
+    CATEGORIES ||--o{ TRANSACTIONS : "mengelompokkan"
 
-```bash
-# 1. Buat database dan user (sekali saja)
-mysql -u root -p -e "CREATE DATABASE sakukurata CHARACTER SET utf8mb4;"
-
-# 2. Impor struktur dan data contoh
-mysql -u root -p sakukurata < database/schema.sql
-mysql -u root -p sakukurata < database/seed.sql
-
-# 3. Konfigurasi
-cp backend/.env.example backend/.env      # lalu isi DB_USER dan DB_PASS
-
-# 4. Jalankan server pengembangan
-cd backend
-C:\xampp\php\php.exe -S 127.0.0.1:8000 -t public public/index.php
+    USERS {
+        int id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        datetime created_at
+        datetime updated_at
+    }
+    WALLETS {
+        int id PK
+        int user_id FK
+        varchar name
+        enum type "cash|bank|ewallet"
+        bigint initial_balance
+        datetime created_at
+        datetime updated_at
+    }
+    CATEGORIES {
+        int id PK
+        int user_id FK
+        varchar name
+        enum type "income|expense"
+        datetime created_at
+        datetime updated_at
+    }
+    TRANSACTIONS {
+        int id PK
+        int user_id FK
+        int wallet_id FK
+        int category_id FK
+        bigint amount
+        date transaction_date
+        varchar note
+        varchar receipt_path
+        char client_uuid
+        datetime created_at
+        datetime updated_at
+    }
 ```
 
-Cek: <http://127.0.0.1:8000/api/health>. Akun demo: `demo@sakukurata.test` / `password123`.
+Catatan ERD:
 
-### Frontend
+- `wallets` unik `(user_id, name)`; `categories` unik `(user_id, type, name)`; `transactions` unik `(user_id, client_uuid)` (NULL boleh berulang).
+- FK komposit `transactions(wallet_id, user_id) -> wallets(id, user_id)` dan `transactions(category_id, user_id) -> categories(id, user_id)` dengan `ON DELETE RESTRICT` mencegah transaksi memakai dompet/kategori milik user lain dan mencegah dompet/kategori terhapus saat masih dipakai.
+- **Tidak ada kolom saldo.** `WalletRepository` menghitung `balance = initial_balance + total_income - total_expense` dari tabel transaksi (dompet tanpa transaksi tetap muncul lewat `LEFT JOIN`), sehingga tidak membutuhkan hak `CREATE VIEW` di hosting.
+- Jenis transaksi (`income`/`expense`) diambil dari kategori; `transactions.amount` selalu positif.
+- `receipt_path` hanya menyimpan nama file acak; file aslinya ada di `backend/storage/receipts/` (di luar web root).
 
-Di terminal lain (backend harus tetap berjalan):
+## Endpoint API
 
-```bash
-cd frontend
-npm install
-npm run dev        # buka http://localhost:5173
-```
+Semua balasan JSON:
 
-Proxy Vite meneruskan `/api` ke `http://127.0.0.1:8000`, jadi tidak ada pengaturan CORS yang perlu diubah.
-
-Di XAMPP/Apache arahkan document root ke `backend/public` (`.htaccess` sudah disediakan, aktifkan `mod_rewrite`).
-Di Nginx pakai `try_files $uri /index.php?$query_string;`.
-
-## Endpoint
-
-Balasan selalu JSON: `{ success, message, data }` atau `{ success:false, message, errors:{field:pesan} }`.
+- Sukses: `{ "success": true, "message": "...", "data": ... }`
+- Gagal: `{ "success": false, "message": "...", "errors": { "field": "pesan" } }` (errors hanya untuk error validasi/field)
 
 | Method | Path | Login | Keterangan |
 |---|---|---|---|
@@ -79,30 +119,29 @@ Balasan selalu JSON: `{ success, message, data }` atau `{ success:false, message
 | DELETE | `/api/wallets/{id}` | **ya** | 409 bila dompet masih dipakai transaksi |
 | GET | `/api/categories` | **ya** | Daftar kategori; saring dengan `?type=income` atau `?type=expense` |
 | POST | `/api/categories` | **ya** | Body `name`, `type` (`income`/`expense`) |
-| PUT | `/api/categories/{id}` | **ya** | Body `name`; `type` opsional, 409 bila kategori sudah dipakai transaksi |
+| PUT | `/api/categories/{id}` | **ya** | Body `name`; `type` opsional, 409 bila jenis diubah setelah kategori dipakai transaksi |
 | DELETE | `/api/categories/{id}` | **ya** | 409 bila kategori masih dipakai transaksi |
-| GET | `/api/transactions` | **ya** | Daftar transaksi (terbaru dulu); filter `wallet_id`, `from`, `to` (juga `category_id`, `type`); paginasi `page`, `per_page` (maks 100) |
+| GET | `/api/transactions` | **ya** | Daftar transaksi (terbaru dulu); filter `wallet_id`, `category_id`, `type`, `from`, `to`; paginasi `page`, `per_page` (maks 100) |
 | POST | `/api/transactions` | **ya** | Body `wallet_id`, `category_id`, `amount` (bulat > 0), `transaction_date` (YYYY-MM-DD), `note` (opsional), `client_uuid` (opsional) |
 | PUT | `/api/transactions/{id}` | **ya** | Ubah semua field di atas (kecuali `client_uuid`) |
-| DELETE | `/api/transactions/{id}` | **ya** | Hapus transaksi |
+| DELETE | `/api/transactions/{id}` | **ya** | Hapus transaksi (file struknya ikut dihapus) |
 | POST | `/api/transactions/{id}/receipt` | **ya** | Unggah/ganti foto struk (`multipart/form-data`, field `receipt`; JPG/PNG/WebP, maks 2 MB). Pemilik saja |
 | GET | `/api/transactions/{id}/receipt` | **ya** | Tampilkan gambar struk (`Cache-Control: private, no-store`). 404 bila bukan milik user atau belum ada |
 | DELETE | `/api/transactions/{id}/receipt` | **ya** | Hapus foto struk (file ikut dihapus) |
-| GET | `/api/summary` | **ya** | Ringkasan Dasbor: `total_balance`, `total_income`, `total_expense`, `transaction_count`, `expense_by_category` (`[{category_id, category_name, total, count}]`, terbesar dulu), `recent_transactions` (`?limit=` 1-50, bawaan 10). Filter opsional `wallet_id`, `from`, `to` (juga `category_id`, `type`) |
+| GET | `/api/summary` | **ya** | Ringkasan Dasbor: `total_balance`, `total_income`, `total_expense`, `transaction_count`, `expense_by_category` (`[{category_id, category_name, total, count}]`, terbesar dulu), `recent_transactions` (`?limit=` 1-50, bawaan 10). Filter opsional `wallet_id`, `category_id`, `type`, `from`, `to` |
 
-Data dompet/kategori hanya milik user di session: id milik user lain dibalas **404** (bukan 403/409), dan nama dompet/kategori tidak membedakan huruf besar-kecil. Endpoint berikutnya wajib memakai `AuthMiddleware` (lihat `src/routes.php`) dan selalu memfilter `user_id` dari session.
+Aturan penting:
 
-Aturan transaksi:
-- Dompet dan kategori harus milik user. Jika bukan (atau tidak ada) balasannya **404** dengan `errors.wallet_id` / `errors.category_id`; transaksi milik user lain juga **404**.
-- Jenis (pemasukan/pengeluaran) **mengikuti jenis kategori** dan tidak dikirim dari klien. Nominal bilangan bulat rupiah > 0 (maks Rp 1 triliun), tanggal harus ada di kalender (tahun 2000-2100), catatan maksimal 255 karakter.
-- `client_uuid` (opsional, unik per user): mengirim UUID yang sama lagi mengembalikan transaksi lama (200) tanpa membuat data ganda. Disiapkan untuk sinkronisasi offline.
-- Saldo dompet dan ringkasan selalu dihitung dari transaksi, tidak ada saldo yang disimpan.
+- Data dompet/kategori/transaksi hanya milik user di session. ID milik user lain atau tidak ada selalu dibalas **404** (bukan 403/409), tanpa membocorkan data.
+- Request pengubah data (POST/PUT/DELETE) wajib `Content-Type: application/json` atau header `X-Requested-With` (pertahanan CSRF); unggah struk memakai `X-Requested-With`.
+- `client_uuid` yang sama untuk user yang sama mengembalikan transaksi lama (200) tanpa membuat data ganda.
+- Aturan filter (`/api/summary` dan `/api/transactions`):
+  - `total_balance` adalah **saldo saat ini** (semua dompet, atau hanya dompet terpilih); tidak terpengaruh `from`/`to`.
+  - `total_income`, `total_expense`, `transaction_count`, `expense_by_category`, dan daftar transaksi mengikuti semua filter (batas tanggal inklusif).
+  - Format tanggal salah / `from` > `to` = 422; `wallet_id`/`category_id` milik user lain/tidak ada = 404.
+- Aturan transaksi: dompet & kategori harus milik user; nominal bilangan bulat rupiah > 0 (maks Rp 1 triliun); tanggal kalender valid tahun 2000-2100; `note` maks 255 karakter.
 
-Aturan filter (`/api/summary` dan `/api/transactions`):
-- `total_balance` adalah **saldo saat ini**: semua dompet, atau hanya dompet itu jika `wallet_id` diisi. **Tidak terpengaruh `from`/`to`.**
-- `total_income`, `total_expense`, `transaction_count`, `expense_by_category`, dan daftar transaksi mengikuti **semua** filter (dompet + rentang tanggal; batas tanggal inklusif).
-- `from`/`to` berformat `YYYY-MM-DD` dan harus tanggal kalender yang valid (tahun 2000-2100), `from` tidak boleh lebih besar dari `to` (**422** dengan `errors.from`/`errors.to`). Boleh diisi salah satu saja.
-- `wallet_id` milik user lain atau tidak ada dibalas **404** (`errors.wallet_id`), tanpa membocorkan data apa pun.
+Contoh cepat dengan curl:
 
 ```bash
 curl -c jar -H "Content-Type: application/json" \
@@ -110,34 +149,173 @@ curl -c jar -H "Content-Type: application/json" \
 curl -b jar http://127.0.0.1:8000/api/auth/me
 ```
 
-## Foto struk
+## Menjalankan aplikasi
 
-- File disimpan di `backend/storage/receipts/` (di luar document root) dengan **nama acak** (`<32 heksadesimal>.jpg|png|webp`). Tidak ada URL langsung ke folder itu; gambar hanya dilayani lewat `GET /api/transactions/{id}/receipt` setelah login dan hanya untuk pemilik transaksi.
-- Isi file diperiksa dari byte-nya (`getimagesize` + `fileinfo`), **bukan** ekstensi atau `Content-Type` kiriman klien. Hanya JPG, PNG, dan WebP sampai **2 MB**. SVG (bisa berisi skrip), teks, GIF/BMP, file kosong, dan file palsu ditolak dengan pesan jelas (422; terlalu besar = 413). Ekstensi file disimpan sesuai isi, bukan nama asli.
-- Struk diganti = file lama dihapus; transaksi dihapus = file struknya ikut dihapus. File baru disimpan dulu sebelum yang lama dihapus, sehingga kegagalan di tengah jalan tidak menghilangkan struk yang ada.
-- Pengaturan server: `upload_max_filesize` minimal 2M dan `post_max_size` minimal 3M di PHP (bawaan PHP sudah cukup). Di Nginx tambahkan `client_max_body_size 3m;` (bawaannya 1 MB akan menolak unggahan 2 MB).
+Syarat: PHP 8.1+ dengan ekstensi `pdo_mysql` (disarankan juga `fileinfo`), MySQL 8 / MariaDB 10.5+, Node.js 20.19+ untuk frontend.
 
-## Offline dan PWA
+### 1. Database
 
-- Aplikasi bisa dipasang (manifest + ikon 192x192, 512x512, dan maskable) dan file tampilannya di-cache oleh service worker (`vite-plugin-pwa`). **Request `/api` dan foto struk tidak pernah di-cache**: tidak ada runtime caching, dan alamat `/api/*` dikecualikan dari fallback navigasi.
-- Service worker hanya aktif di **HTTPS** (atau `localhost`). Coba lewat `npm run build && npm run preview` (bukan `npm run dev`).
-- Data terakhir (profil, ringkasan, transaksi terbaru, dompet, kategori) disimpan per user di IndexedDB. Saat offline, data itu ditampilkan dengan pemberitahuan; filter, ubah/hapus, dan foto struk dinonaktifkan. Internet mati **tidak** melempar pengguna ke login; hanya balasan 401 yang membersihkan data lokal dan meminta login.
-- Transaksi baru tanpa struk tetap bisa dicatat offline: disimpan di antrean IndexedDB dengan `client_uuid`, tampil "Menunggu sinkron", dan ikut dihitung di kartu serta grafik. Saat online antrean dikirim satu per satu; UUID yang sudah pernah masuk dijawab server dengan transaksi lama sehingga tidak dobel. Yang ditolak server ditandai gagal dan bisa dibuang.
-- **Logout selalu membersihkan semua data lokal** (profil, cache, antrean), juga saat offline.
+Di XAMPP/Laragon, `mysql` mungkin belum ada di PATH. Contoh memakai XAMPP:
+
+```bash
+# Buat database kosong (sekali saja)
+C:\xampp\mysql\bin\mysql.exe -u root -p -e "CREATE DATABASE sakukurata CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# Impor struktur lalu data contoh (urutan wajib)
+C:\xampp\mysql\bin\mysql.exe -u root -p sakukurata < database/schema.sql
+C:\xampp\mysql\bin\mysql.exe -u root -p sakukurata < database/seed.sql
+```
+
+Bisa juga lewat phpMyAdmin: buat database `sakukurata`, lalu Import `database/schema.sql`, kemudian Import `database/seed.sql`.
+
+Data contoh berisi akun demo `demo@sakukurata.test` / `password123` dengan 3 dompet, 10 kategori, dan 20 transaksi (November–Desember 2026).
+
+### 2. Backend
+
+```bash
+cp backend/.env.example backend/.env   # lalu isi DB_USER, DB_PASS, dan setelan lain
+cd backend
+php -S 127.0.0.1:8000 -t public public/index.php
+```
+
+Cek <http://127.0.0.1:8000/api/health>. Pada Windows, gunakan path PHP yang terpasang (mis. `C:\xampp\php\php.exe`). Alternatively jalankan lewat Apache XAMPP dengan document root diarahkan ke `backend/public` dan `mod_rewrite` aktif.
+
+Isi `.env` penting:
+
+- `APP_ENV=production` dan `APP_DEBUG=false` saat produksi.
+- `SESSION_COOKIE_SECURE=true` di produksi (wajib HTTPS); lihat `docs/DEPLOYMENT.md`.
+- `CORS_ALLOWED_ORIGINS` boleh dikosongkan bila frontend dan API satu domain (disarankan), karena proxy Vite sudah meneruskan `/api`.
+
+### 3. Frontend (mode pengembangan)
+
+Di terminal lain, dengan backend tetap berjalan:
+
+```bash
+cd frontend
+npm install
+npm run dev        # buka http://localhost:5173
+```
+
+Vite meneruskan `/api` ke `http://127.0.0.1:8000` (lihat `frontend/vite.config.js`), jadi cookie session satu origin dengan frontend dan tidak perlu mengubah CORS.
+
+### 4. Build produksi (frontend masuk ke `backend/public`)
+
+```bash
+cd frontend
+npm run build      # hasil: ../backend/public/index.html, assets/, icons/, sw.js, manifest.webmanifest
+npm run preview    # pratinjau http://localhost:4173 (build + proxy /api)
+```
+
+`npm run build` menulis hasil build ke `backend/public` dengan `emptyOutDir: false`, sehingga `index.php` dan `.htaccess` tidak terhapus. Setelah build, seluruh aplikasi (frontend + API) dapat dilayani satu domain dari document root `backend/public`. Panduan lengkap hosting ada di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); contoh konfigurasi Nginx ada di `deploy/nginx.conf.example`.
+
+## Uji API dengan Postman + Newman
+
+Berkas uji ada di folder `postman/`:
+
+- `postman/SakuKuRata.postman_collection.json` — **10 folder, 68 request, 72 test case** otomatis.
+- `postman/SakuKuRata.local.postman_environment.json` — environment lokal (`baseUrl = http://127.0.0.1:8000`).
+- `postman/fixtures/struk-uji.png` — gambar PNG kecil valid untuk uji unggah struk.
+- `postman/fixtures/bukan-gambar.txt` — file teks untuk uji penolakan struk.
+
+Cakupan: health check, register/login/logout dan akses tanpa login, CRUD dompet/kategori/transaksi, validasi input, kartu ringkasan, filter dompet/kategori/tanggal/limit, grafik pengeluaran per kategori, unggah/unduh/tolak/hapus foto struk, penolakan hapus data yang masih dipakai (409), `client_uuid` tidak membuat data ganda, serta isolasi data antar pengguna (404).
+
+Cara menjalankan:
+
+```bash
+# dari root project; backend harus berjalan di http://127.0.0.1:8000 dan database sudah diimpor
+npm install          # memasang Newman di root project
+npm run test:api     # = newman run postman/SakuKuRata.postman_collection.json -e postman/SakuKuRata.local.postman_environment.json
+```
+
+- Jalankan dari **root project** agar path fixture (`postman/fixtures/...`) ditemukan.
+- Jika backend berjalan di alamat lain: `npx newman run postman/SakuKuRata.postman_collection.json -e postman/SakuKuRata.local.postman_environment.json --env-var "baseUrl=http://alamat-lain:8000"`.
+- Koleksi membuat dua pengguna uji baru (email unik) setiap run, sehingga bisa diulang tanpa bentrok dengan akun demo. Data uji akan tertinggal di database (gunakan database pengembangan/uji).
+- Di aplikasi Postman: Import collection dan environment, pilih environment `SakuKuRata - Lokal`, lalu jalankan koleksi berurutan lewat Collection Runner. Bila request unggah struk meminta file, pilih manual dari `postman/fixtures/`.
+
+### Hasil pengujian API (isi setelah Anda menjalankan sendiri)
+
+Bagian ini sengaja dikosongkan; jangan menulis hasil yang belum dijalankan.
+
+| Pengujian | Tanggal | Lingkungan | Request lulus/gagal | Test lulus/gagal | Catatan |
+|---|---|---|---|---|---|
+| `npm run test:api` (Newman) | | | | | |
+| Postman Collection Runner | | | | | |
+
+Total yang diharapkan: 68 request dan 72 test case.
+
+## Mode offline dan PWA
+
+Service worker dan PWA hanya aktif pada **HTTPS** atau `localhost` setelah build/preview (bukan `npm run dev`):
+
+1. `cd frontend && npm run build && npm run preview`, buka `http://localhost:4173` (backend tetap berjalan).
+2. Login dan biarkan Dasbor termuat. Di DevTools > Application > Service Workers pastikan service worker aktif.
+3. Centang **Offline** di tab Network, lalu muat ulang: aplikasi tetap terbuka dengan data terakhir dan pemberitahuan offline.
+4. Tambahkan transaksi tanpa foto struk saat offline (tersimpan di antrean IndexedDB, tampil "Menunggu sinkron"); matikan mode Offline, antrean terkirim otomatis dengan `client_uuid` sehingga tidak dobel.
+5. Logout selalu membersihkan data lokal (meminta konfirmasi bila ada transaksi offline yang belum tersinkron).
+
+Request `/api` dan foto struk tidak pernah di-cache oleh service worker (`runtimeCaching: []`, `/api/*` dikecualikan dari fallback navigasi). Saat offline, data terakhir dari IndexedDB ditampilkan; filter, ubah/hapus, dan foto struk membutuhkan internet.
+
+## Aksesibilitas dan checklist Lighthouse
+
+Perbaikan yang sudah diterapkan di kode:
+
+- Skip link "Lewati ke konten utama", landmark `<header>`, `<nav>`, `<main>`, dan judul halaman per halaman.
+- Semua input/select berlabel (`label for`), error terhubung lewat `aria-describedby` + `aria-invalid`, fokus dipindah ke input tidak valid pertama.
+- Modal memakai `<dialog>` native: fokus terkunci di dalam modal, fokus kembali ke pemicu saat ditutup, Esc menutup (kecuali saat proses simpan), latar tidak bisa diklik.
+- Semua gambar punya teks `alt`; ikon dekoratif `aria-hidden="true"`.
+- Fokus keyboard terlihat (`:focus-visible`), target sentuh tombol minimal 44px, teks kontras (emerald-700/white = 5,48:1; slate-600/white = 7,58:1), border input lebih tegas.
+- Tabel data grafik sebagai alternatif pembaca layar, `prefers-reduced-motion` dihormati, tanpa horizontal overflow di layar sempit.
+
+Checklist manual (centang setelah diuji):
+
+- [ ] Semua halaman dapat dioperasikan hanya dengan keyboard (Tab/Shift+Tab/Enter/Space/Esc).
+- [ ] Modal menutup dengan Esc dan fokus kembali ke tombol pembuka.
+- [ ] Urutan fokus di modal tidak keluar ke halaman belakang.
+- [ ] Setiap input memiliki label yang terbaca; pesan error terbaca pembaca layar.
+- [ ] Semua gambar struk memiliki `alt` yang menjelaskan isinya.
+- [ ] Zoom browser 200% dan lebar 360px: tidak ada konten terpotong / scroll horizontal.
+- [ ] Kontras teks dan batas input cukup (cek dengan Lighthouse/axe DevTools).
+- [ ] `lang="id"` dan judul tab sesuai halaman.
+
+Langkah Lighthouse: jalankan aplikasi build produksi (`npm run preview` atau hosting HTTPS), buka Chrome DevTools > Lighthouse, pilih kategori **Accessibility** (boleh juga Performance/Best Practices), device Mobile dan Desktop, lalu audit halaman Login, Dasbor, Dompet, Kategori, dan halaman 404. Isi skor nyata di bawah ini, jangan dikira-kira.
+
+### Hasil Lighthouse Accessibility (isi setelah Anda menjalankan sendiri)
+
+Target skor **≥ 90** untuk setiap halaman. Tabel sengaja dikosongkan.
+
+| Halaman | Perangkat | Skor Accessibility | Tanggal | Catatan / temuan |
+|---|---|---|---|---|
+| Login | Mobile | | | |
+| Dasbor | Mobile | | | |
+| Dompet | Mobile | | | |
+| Kategori | Mobile | | | |
+| Dasbor | Desktop | | | |
+
+## Keamanan
+
+- Password di-hash dengan `password_hash` (bcrypt); semua query memakai prepared statement.
+- Session cookie `HttpOnly`, `SameSite` (bawaan `Lax`), dan `Secure` dikendalikan lewat `SESSION_COOKIE_SECURE=true` di produksi; `session_regenerate_id` saat login.
+- Request pengubah data wajib JSON atau `X-Requested-With` (anti-CSRF), kecuali GET/HEAD/OPTIONS.
+- Foto struk diperiksa dari isi file (`getimagesize` + `fileinfo` bila ada), hanya JPG/PNG/WebP maks 2 MB, nama file acak di `backend/storage/receipts/` di luar document root, hanya dilayani lewat API terotorisasi dengan `Cache-Control: private, no-store`.
+- Source, `database/`, `backend/storage/`, `.env`, dan folder pengembangan ditolak dari web lewat `.htaccess`/konfigurasi Nginx (lihat `docs/DEPLOYMENT.md`).
+- Rate limiting login belum diimplementasikan.
 
 ## Keputusan desain
 
-- **Saldo dompet tidak disimpan.** View `wallet_balances` menghitung `saldo = saldo awal + pemasukan - pengeluaran`.
-- **Jenis transaksi diambil dari kategori** (`income`/`expense`); `amount` selalu positif, bilangan bulat rupiah (`BIGINT`).
-- **Data hanya milik pemiliknya:** FK komposit `(wallet_id, user_id)` dan `(category_id, user_id)` mencegah transaksi
-  memakai dompet/kategori milik user lain, bahkan jika ada bug di aplikasi.
-- **`client_uuid`** (boleh NULL, unik per user) disiapkan untuk sinkronisasi offline: kirim ulang UUID yang sama tidak membuat data ganda.
-- Dompet/kategori yang masih punya transaksi tidak bisa dihapus (`RESTRICT`); API nanti mengembalikan 409.
-- Keamanan: password di-hash (`password_hash`), semua query prepared statement, session cookie `HttpOnly` + `SameSite`
-  (+ `Secure` saat `APP_ENV=production`), `session_regenerate_id` saat login, request pengubah data wajib JSON atau
-  `X-Requested-With` (anti-CSRF). Rate limiting login belum ada.
-- Deploy: sebaiknya frontend dan API satu domain (mis. `/api`) agar cookie `SameSite=Lax` bekerja.
+- **Saldo dompet tidak disimpan.** `WalletRepository` menghitung `saldo = saldo awal + pemasukan - pengeluaran` langsung dari transaksi.
+- **Jenis transaksi diambil dari kategori** (`income`/`expense`); `amount` selalu positif bilangan bulat rupiah (`BIGINT`).
+- **Data hanya milik pemiliknya:** FK komposit `(wallet_id, user_id)` dan `(category_id, user_id)` mencegah transaksi memakai dompet/kategori milik user lain, bahkan jika ada bug di aplikasi.
+- **`client_uuid`** (boleh NULL, unik per user) mencegah data ganda saat sinkronisasi offline.
+- Dompet/kategori yang masih punya transaksi tidak bisa dihapus (`RESTRICT`); API mengembalikan 409.
+- **Deploy:** frontend hasil build disalin ke `backend/public` dan dilayani satu domain dengan `/api` agar cookie `SameSite=Lax` bekerja. Contoh konfigurasi Nginx ada di `deploy/nginx.conf.example`; panduan hosting ada di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Penggunaan AI
 
-(Wajib diisi: tuliskan prompt yang dipakai atau tempel link percakapan yang dibagikan.)
+AI (asisten coding) digunakan sebagai alat bantu selama pengembangan, untuk:
+
+- audit dan perbaikan antarmuka (tata letak responsif, target sentuh, fokus modal/Esc, label, `alt`, kontras, dan kebersihan kode);
+- penyusunan koleksi uji API Postman + Newman beserta fixture dan skrip `test:api`;
+- konfigurasi build frontend ke `backend/public`, router SPA, `.htaccess`, dan contoh konfigurasi Nginx;
+- penyusunan README serta panduan deployment.
+
+Semua hasil AI tetap harus diperiksa, dijalankan, dan diuji sendiri oleh anggota tim sebelum dikumpulkan; bagian hasil pengujian dan skor Lighthouse di README ini tidak diisi oleh AI.

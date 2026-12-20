@@ -51,4 +51,10 @@ export default defineConfig({
   ],
   server: { port: 5173, proxy: apiProxy },
   preview: { port: 4173, proxy: apiProxy },
+  // Hasil build langsung ke document root backend/public tanpa menghapus index.php/.htaccess.
+  // (Jalankan dari folder frontend: npm run build)
+  build: {
+    outDir: '../backend/public',
+    emptyOutDir: false,
+  },
 });

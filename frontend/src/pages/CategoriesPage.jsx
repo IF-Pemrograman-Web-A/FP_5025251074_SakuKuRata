@@ -124,7 +124,7 @@ export default function CategoriesPage() {
                 type="button"
                 aria-pressed={filter === f.value}
                 onClick={() => setFilter(f.value)}
-                className={`min-h-10 rounded-xl px-4 text-sm font-semibold transition-colors ${
+                className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-colors ${
                   filter === f.value ? 'bg-emerald-700 text-white' : 'text-slate-700 hover:bg-emerald-50'
                 }`}
               >

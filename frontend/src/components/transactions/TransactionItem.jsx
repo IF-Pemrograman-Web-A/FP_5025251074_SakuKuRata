@@ -18,8 +18,8 @@ export default function TransactionItem({ transaction, onEdit, onDelete, onDisca
 
   return (
     <li className={`px-4 py-4 sm:px-5 ${transaction.pending ? 'bg-amber-50/60' : ''}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="break-words font-semibold text-slate-900">{category}</span>
             <Badge tone={type}>{categoryTypeLabel(type)}</Badge>
@@ -47,7 +47,7 @@ export default function TransactionItem({ transaction, onEdit, onDelete, onDisca
         </p>
       </div>
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {transaction.pending ? (
           <Button
             variant="dangerOutline"

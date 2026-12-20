@@ -1,0 +1,39 @@
+Options -Indexes
+DirectoryIndex backend/public/index.html backend/public/index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Blokir akses langsung ke source, database, .env, dan file pengembangan.
+    RewriteRule ^backend/(?:src|storage|vendor)(?:/|$) - [F,L,NC]
+    RewriteRule ^backend/\.env - [F,L,NC]
+    RewriteRule ^(?:database|frontend|postman|docs|deploy|node_modules|\.git)(?:/|$) - [F,L,NC]
+    RewriteRule (^|/)\.(?!well-known) - [F,L]
+
+    # Request yang sudah diarahkan ke backend/public dilayani apa adanya.
+    RewriteRule ^backend/public/ - [L]
+
+    # API -> front controller PHP.
+    RewriteRule ^api(?:/|$) backend/public/index.php [L,QSA]
+
+    # File statis hasil build (aset, ikon, sw.js, manifest) di backend/public.
+    RewriteCond %{DOCUMENT_ROOT}/backend/public/$1 -f
+    RewriteRule ^(.*)$ backend/public/$1 [L]
+
+    # Aset yang tidak ada harus 404, bukan index.html.
+    RewriteRule ^assets/ - [R=404,L]
+    RewriteRule \.[A-Za-z0-9]+$ - [R=404,L]
+
+    # Rute SPA (refresh /dompet, /kategori, dll.) -> index.html.
+    RewriteCond %{DOCUMENT_ROOT}/backend/public/index.html -f
+    RewriteRule ^ backend/public/index.html [L]
+
+    # Belum dibuild: biarkan router PHP menjawab 404 JSON.
+    RewriteRule ^ backend/public/index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "^(sw\.js|manifest\.webmanifest)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

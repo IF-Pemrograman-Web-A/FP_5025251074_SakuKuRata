@@ -80,7 +80,7 @@ export default function Modal({
               onClick={onClose}
               disabled={!dismissible}
               aria-label="Tutup"
-              className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
             >
               <XIcon />
             </button>

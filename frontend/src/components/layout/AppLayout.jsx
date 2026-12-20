@@ -16,7 +16,7 @@ const NAV_ITEMS = [
 ];
 
 const desktopLink = ({ isActive }) =>
-  `rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+  `inline-flex min-h-11 items-center rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
     isActive ? 'bg-emerald-100 text-emerald-900' : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-900'
   }`;
 
@@ -58,7 +58,7 @@ export default function AppLayout() {
 
       <header className="sticky top-0 z-30 border-b border-emerald-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4">
-          <Link to="/" className="flex items-center gap-2.5 rounded-xl" aria-label="SakuKuRata, ke Dasbor">
+          <Link to="/" className="flex min-h-11 items-center gap-2.5 rounded-xl" aria-label="SakuKuRata, ke Dasbor">
             <Logo />
             <span className="text-lg font-bold tracking-tight text-emerald-900">SakuKuRata</span>
           </Link>

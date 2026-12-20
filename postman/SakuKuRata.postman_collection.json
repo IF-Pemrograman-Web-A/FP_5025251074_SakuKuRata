@@ -1,0 +1,2969 @@
+{
+  "info": {
+    "_postman_id": "6c1f7a52-8e2c-4c9d-9f3a-5a1b2c3d4e5f",
+    "name": "SakuKuRata API",
+    "description": "Koleksi uji API SakuKuRata. Jalankan berurutan lewat Collection Runner/Newman dari root project: npm run test:api. Koleksi membuat dua pengguna uji baru setiap run (email unik) dan memakai fixtures/ di folder postman/. Pastikan backend berjalan di baseUrl environment dan database sudah diimpor (schema.sql + seed.sql).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health & Autentikasi",
+      "description": "Kesehatan API, registrasi, login/logout, validasi, dan akses tanpa login.",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/health",
+            "description": "GET /api/health harus 200 dan database tersambung (503 bila DB mati)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "pm.test('Balasan sehat dan database up', function () {",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.app).to.eql('SakuKuRata');",
+                  "  pm.expect(json.data.database).to.eql('up');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pengguna Uji A\",\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Jalankan sebelum registrasi: buat email unik tiap run agar koleksi bisa diulang.",
+                  "function makeSuffix() {",
+                  "  return Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);",
+                  "}",
+                  "function makeUuid() {",
+                  "  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {",
+                  "    var r = Math.random() * 16 | 0;",
+                  "    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);",
+                  "  });",
+                  "}",
+                  "var suffix = makeSuffix();",
+                  "pm.collectionVariables.set('emailA', 'uji.a.' + suffix + '@sakukurata.test');",
+                  "pm.collectionVariables.set('emailB', 'uji.b.' + suffix + '@sakukurata.test');",
+                  "pm.collectionVariables.set('passwordA', 'rahasia123');",
+                  "pm.collectionVariables.set('clientUuid', makeUuid());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 dan user dibuat', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "  pm.expect(json.data.user.id).to.be.a('number');",
+                  "  pm.expect(json.data.user.password_hash).to.eql(undefined);",
+                  "  pm.collectionVariables.set('userAId', json.data.user.id);",
+                  "});",
+                  "",
+                  "pm.test('Session cookie HttpOnly dikirim', function () {",
+                  "  var setCookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "  pm.expect(setCookie).to.match(/HttpOnly/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Profil pengguna A (me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan user sesuai sesi', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "  pm.expect(json.data.user.id).to.eql(Number(pm.collectionVariables.get('userAId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validasi register tidak valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Nama 1 karakter, email salah, password < 8 karakter harus ditolak 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"A\",\n  \"email\": \"bukan-email\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error per field', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('name');",
+                  "  pm.expect(json.errors).to.have.property('email');",
+                  "  pm.expect(json.errors).to.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan data null', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Akses /api/wallets tanpa login ditolak",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.message.toLowerCase()).to.include('login');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login dengan password salah ditolak",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"password-salah-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.message.toLowerCase()).to.include('salah');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan login berhasil', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "  pm.expect(json.data.user.id).to.eql(Number(pm.collectionVariables.get('userAId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Data pengguna B",
+      "description": "Mendaftarkan pengguna B tanpa data untuk menguji isolasi kepemilikan di bagian akhir.",
+      "item": [
+        {
+          "name": "Register pengguna B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pengguna Uji B\",\n  \"email\": \"{{emailB}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 dan user B dibuat', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailB'));",
+                  "  pm.collectionVariables.set('userBId', json.data.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout pengguna B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login kembali sebagai pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sesi kembali milik A', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Dompet (CRUD)",
+      "description": "Daftar, tambah, ubah, hapus dompet kosong, validasi input, dan total saldo.",
+      "item": [
+        {
+          "name": "Tambah dompet A1 (tunai)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dompet Tunai A\",\n  \"type\": \"cash\",\n  \"initial_balance\": 500000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 dan saldo awal tersimpan', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var w = pm.response.json().data.wallet;",
+                  "  pm.expect(w.name).to.eql('Dompet Tunai A');",
+                  "  pm.expect(w.type).to.eql('cash');",
+                  "  pm.expect(w.initial_balance).to.eql(500000);",
+                  "  pm.expect(w.balance).to.eql(500000);",
+                  "  pm.expect(w.transaction_count).to.eql(0);",
+                  "  pm.collectionVariables.set('walletA1', w.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah dompet A2 (bank)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rekening Bank A\",\n  \"type\": \"bank\",\n  \"initial_balance\": 2000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var w = pm.response.json().data.wallet;",
+                  "  pm.expect(w.type).to.eql('bank');",
+                  "  pm.expect(w.initial_balance).to.eql(2000000);",
+                  "  pm.collectionVariables.set('walletA2', w.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah dompet sementara",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dompet Sementara A\",\n  \"type\": \"ewallet\",\n  \"initial_balance\": 50000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('walletTemp', pm.response.json().data.wallet.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hapus dompet sementara (tidak terpakai)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets/{{walletTemp}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 terhapus', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validasi input dompet tidak valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"type\": \"emas\",\n  \"initial_balance\": -5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error name, type, initial_balance', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('name');",
+                  "  pm.expect(json.errors).to.have.property('type');",
+                  "  pm.expect(json.errors).to.have.property('initial_balance');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubah dompet A1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets/{{walletA1}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dompet Tunai Utama\",\n  \"type\": \"cash\",\n  \"initial_balance\": 600000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan data berubah', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var w = pm.response.json().data.wallet;",
+                  "  pm.expect(w.name).to.eql('Dompet Tunai Utama');",
+                  "  pm.expect(w.initial_balance).to.eql(600000);",
+                  "  pm.expect(w.balance).to.eql(600000);",
+                  "  pm.expect(w.id).to.eql(Number(pm.collectionVariables.get('walletA1')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daftar dompet A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hanya 2 dompet A dan total saldo benar', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var data = pm.response.json().data;",
+                  "  pm.expect(data.wallets).to.have.lengthOf(2);",
+                  "  pm.expect(data.total_balance).to.eql(2600000);",
+                  "  var a1 = data.wallets.find(function (w) { return w.id === Number(pm.collectionVariables.get('walletA1')); });",
+                  "  pm.expect(a1.name).to.eql('Dompet Tunai Utama');",
+                  "  pm.expect(a1.balance).to.eql(600000);",
+                  "  var tempId = Number(pm.collectionVariables.get('walletTemp'));",
+                  "  pm.expect(data.wallets.some(function (w) { return w.id === tempId; })).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Kategori (CRUD)",
+      "description": "Tambah, ubah, hapus kategori kosong, validasi, dan filter jenis.",
+      "item": [
+        {
+          "name": "Tambah kategori pengeluaran Makan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Makan Uji A\",\n  \"type\": \"expense\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 kategori expense', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var c = pm.response.json().data.category;",
+                  "  pm.expect(c.name).to.eql('Makan Uji A');",
+                  "  pm.expect(c.type).to.eql('expense');",
+                  "  pm.collectionVariables.set('catFood', c.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah kategori pengeluaran Transportasi",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Transportasi Uji A\",\n  \"type\": \"expense\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var c = pm.response.json().data.category;",
+                  "  pm.expect(c.type).to.eql('expense');",
+                  "  pm.collectionVariables.set('catTransport', c.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah kategori pemasukan Gaji",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Gaji Uji A\",\n  \"type\": \"income\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var c = pm.response.json().data.category;",
+                  "  pm.expect(c.type).to.eql('income');",
+                  "  pm.collectionVariables.set('catSalary', c.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah kategori sementara",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sementara Uji A\",\n  \"type\": \"income\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('catTemp', pm.response.json().data.category.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hapus kategori sementara (tidak terpakai)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories/{{catTemp}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 terhapus', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validasi input kategori tidak valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"type\": \"lain\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error name dan type', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('name');",
+                  "  pm.expect(json.errors).to.have.property('type');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubah nama kategori Gaji",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories/{{catSalary}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Gaji Bulanan Uji A\",\n  \"type\": \"income\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan nama berubah', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var c = pm.response.json().data.category;",
+                  "  pm.expect(c.name).to.eql('Gaji Bulanan Uji A');",
+                  "  pm.expect(c.type).to.eql('income');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter kategori pemasukan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories?type=income"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hanya kategori income yang tersisa', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var list = pm.response.json().data.categories;",
+                  "  pm.expect(list).to.have.lengthOf(1);",
+                  "  pm.expect(list[0].name).to.eql('Gaji Bulanan Uji A');",
+                  "  pm.expect(list.every(function (c) { return c.type === 'income'; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Transaksi (CRUD & client_uuid)",
+      "description": "Tambah, idempotensi client_uuid, ubah, hapus, validasi, daftar, dan filter.",
+      "item": [
+        {
+          "name": "Tambah transaksi T1 (pengeluaran)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catFood}},\n  \"amount\": 50000,\n  \"transaction_date\": \"2026-12-10\",\n  \"note\": \"Makan siang uji\",\n  \"client_uuid\": \"{{clientUuid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 dan jenis mengikuti kategori', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var t = pm.response.json().data.transaction;",
+                  "  pm.expect(t.type).to.eql('expense');",
+                  "  pm.expect(t.amount).to.eql(50000);",
+                  "  pm.expect(t.transaction_date).to.eql('2026-12-10');",
+                  "  pm.expect(t.client_uuid).to.eql(pm.collectionVariables.get('clientUuid'));",
+                  "  pm.expect(t.has_receipt).to.eql(false);",
+                  "  pm.collectionVariables.set('tx1', t.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kirim ulang T1 dengan client_uuid sama",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "description": "Tidak boleh membuat data ganda: server mengembalikan transaksi lama (200) dengan id sama.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catFood}},\n  \"amount\": 50000,\n  \"transaction_date\": \"2026-12-10\",\n  \"note\": \"Makan siang uji\",\n  \"client_uuid\": \"{{clientUuid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 (bukan 201) dan id transaksi sama', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.message.toLowerCase()).to.include('sudah tersimpan');",
+                  "  pm.expect(json.data.transaction.id).to.eql(Number(pm.collectionVariables.get('tx1')));",
+                  "  pm.expect(json.data.transaction.amount).to.eql(50000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah transaksi T2 (pengeluaran)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catTransport}},\n  \"amount\": 30000,\n  \"transaction_date\": \"2026-12-12\",\n  \"note\": \"Ojek uji\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var t = pm.response.json().data.transaction;",
+                  "  pm.expect(t.type).to.eql('expense');",
+                  "  pm.expect(t.amount).to.eql(30000);",
+                  "  pm.collectionVariables.set('tx2', t.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah transaksi T3 (pemasukan)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA2}},\n  \"category_id\": {{catSalary}},\n  \"amount\": 1000000,\n  \"transaction_date\": \"2026-12-15\",\n  \"note\": \"Gaji uji\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 dan jenis income', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  var t = pm.response.json().data.transaction;",
+                  "  pm.expect(t.type).to.eql('income');",
+                  "  pm.expect(t.amount).to.eql(1000000);",
+                  "  pm.expect(t.wallet_id).to.eql(Number(pm.collectionVariables.get('walletA2')));",
+                  "  pm.collectionVariables.set('tx3', t.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tambah transaksi sementara T4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA2}},\n  \"category_id\": {{catTransport}},\n  \"amount\": 70000,\n  \"transaction_date\": \"2026-12-05\",\n  \"note\": \"Sementara lalu dihapus\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('txTemp', pm.response.json().data.transaction.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hapus transaksi sementara T4",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{txTemp}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 terhapus', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubah transaksi T2",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx2}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catTransport}},\n  \"amount\": 35000,\n  \"transaction_date\": \"2026-12-11\",\n  \"note\": \"Ojek uji diperbarui\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan data berubah', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var t = pm.response.json().data.transaction;",
+                  "  pm.expect(t.id).to.eql(Number(pm.collectionVariables.get('tx2')));",
+                  "  pm.expect(t.amount).to.eql(35000);",
+                  "  pm.expect(t.transaction_date).to.eql('2026-12-11');",
+                  "  pm.expect(t.note).to.eql('Ojek uji diperbarui');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validasi input transaksi tidak valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": \"abc\",\n  \"category_id\": null,\n  \"amount\": 12.5,\n  \"transaction_date\": \"2026-02-30\",\n  \"note\": 123,\n  \"client_uuid\": \"bukan-uuid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error semua field', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  ['wallet_id', 'category_id', 'amount', 'transaction_date', 'note', 'client_uuid'].forEach(function (key) {",
+                  "    pm.expect(json.errors).to.have.property(key);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transaksi dengan dompet/kategori tidak ada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": 999999999,\n  \"category_id\": 999999999,\n  \"amount\": 10000,\n  \"transaction_date\": \"2026-12-10\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 dengan error wallet_id dan category_id', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('wallet_id');",
+                  "  pm.expect(json.errors).to.have.property('category_id');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daftar transaksi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('3 transaksi (T4 terhapus, duplikat tidak dobel) urut terbaru', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var data = pm.response.json().data;",
+                  "  pm.expect(data.transactions).to.have.lengthOf(3);",
+                  "  pm.expect(data.transactions.map(function (t) { return t.id; })).to.eql([",
+                  "    Number(pm.collectionVariables.get('tx3')),",
+                  "    Number(pm.collectionVariables.get('tx2')),",
+                  "    Number(pm.collectionVariables.get('tx1')),",
+                  "  ]);",
+                  "  pm.expect(data.pagination).to.include({ page: 1, per_page: 20, total: 3, total_pages: 1 });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter daftar transaksi menurut dompet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions?wallet_id={{walletA1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hanya 2 transaksi dompet A1', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var data = pm.response.json().data;",
+                  "  var w1 = Number(pm.collectionVariables.get('walletA1'));",
+                  "  pm.expect(data.transactions).to.have.lengthOf(2);",
+                  "  pm.expect(data.pagination.total).to.eql(2);",
+                  "  pm.expect(data.transactions.every(function (t) { return t.wallet_id === w1; })).to.eql(true);",
+                  "  pm.expect(data.transactions[0].id).to.eql(Number(pm.collectionVariables.get('tx2')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter tidak valid ditolak",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions?wallet_id=abc&from=2026-12-20&to=2026-12-01"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error wallet_id dan to', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.errors).to.have.property('wallet_id');",
+                  "  pm.expect(json.errors).to.have.property('to');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Hapus data yang masih dipakai",
+      "description": "Dompet dan kategori yang sudah dipakai transaksi tidak boleh dihapus (409).",
+      "item": [
+        {
+          "name": "Hapus dompet A1 yang masih dipakai",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets/{{walletA1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 dan pesan masih dipakai', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.message.toLowerCase()).to.match(/masih dipakai|tidak dapat dihapus/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hapus kategori Makan yang masih dipakai",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories/{{catFood}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 dan pesan masih dipakai', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.message.toLowerCase()).to.match(/masih dipakai|tidak dapat dihapus/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Ringkasan, filter, dan grafik",
+      "description": "Kartu ringkasan, filter dompet/tanggal/kategori, limit, grafik per kategori, dan validasi filter.",
+      "item": [
+        {
+          "name": "Ringkasan default (kartu, grafik, transaksi terbaru)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Kartu ringkasan sesuai data terkendali', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.total_balance).to.eql(3515000);",
+                  "  pm.expect(d.total_income).to.eql(1000000);",
+                  "  pm.expect(d.total_expense).to.eql(85000);",
+                  "  pm.expect(d.transaction_count).to.eql(3);",
+                  "  pm.expect(d.wallet_id).to.eql(null);",
+                  "  pm.expect(d.period).to.eql({ from: null, to: null });",
+                  "});",
+                  "",
+                  "pm.test('Grafik pengeluaran per kategori urut terbesar', function () {",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.expense_by_category).to.have.lengthOf(2);",
+                  "  pm.expect(d.expense_by_category[0]).to.include({",
+                  "    category_id: Number(pm.collectionVariables.get('catFood')),",
+                  "    category_name: 'Makan Uji A',",
+                  "    total: 50000,",
+                  "    count: 1,",
+                  "  });",
+                  "  pm.expect(d.expense_by_category[1]).to.include({",
+                  "    category_id: Number(pm.collectionVariables.get('catTransport')),",
+                  "    category_name: 'Transportasi Uji A',",
+                  "    total: 35000,",
+                  "    count: 1,",
+                  "  });",
+                  "});",
+                  "",
+                  "pm.test('Transaksi terbaru urut tanggal turun', function () {",
+                  "  var ids = pm.response.json().data.recent_transactions.map(function (t) { return t.id; });",
+                  "  pm.expect(ids).to.eql([",
+                  "    Number(pm.collectionVariables.get('tx3')),",
+                  "    Number(pm.collectionVariables.get('tx2')),",
+                  "    Number(pm.collectionVariables.get('tx1')),",
+                  "  ]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ringkasan filter dompet A1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?wallet_id={{walletA1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Saldo dan totals mengikuti dompet A1', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.wallet_id).to.eql(Number(pm.collectionVariables.get('walletA1')));",
+                  "  pm.expect(d.total_balance).to.eql(515000);",
+                  "  pm.expect(d.total_income).to.eql(0);",
+                  "  pm.expect(d.total_expense).to.eql(85000);",
+                  "  pm.expect(d.transaction_count).to.eql(2);",
+                  "  pm.expect(d.recent_transactions.every(function (t) {",
+                  "    return t.wallet_id === Number(pm.collectionVariables.get('walletA1'));",
+                  "  })).to.eql(true);",
+                  "  pm.expect(d.expense_by_category.map(function (c) { return c.total; })).to.eql([50000, 35000]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ringkasan filter rentang tanggal (inklusif)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?from=2026-12-01&to=2026-12-12"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rentang tanggal tidak mengubah saldo saat ini', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.total_balance).to.eql(3515000);",
+                  "  pm.expect(d.total_income).to.eql(0);",
+                  "  pm.expect(d.total_expense).to.eql(85000);",
+                  "  pm.expect(d.transaction_count).to.eql(2);",
+                  "  pm.expect(d.period).to.eql({ from: '2026-12-01', to: '2026-12-12' });",
+                  "  pm.expect(d.recent_transactions.map(function (t) { return t.id; })).to.eql([",
+                  "    Number(pm.collectionVariables.get('tx2')),",
+                  "    Number(pm.collectionVariables.get('tx1')),",
+                  "  ]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ringkasan filter dompet A2 + tanggal persis",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?from=2026-12-15&to=2026-12-15&wallet_id={{walletA2}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hanya transaksi tanggal 15 Desember di dompet A2', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.wallet_id).to.eql(Number(pm.collectionVariables.get('walletA2')));",
+                  "  pm.expect(d.total_balance).to.eql(3000000);",
+                  "  pm.expect(d.total_income).to.eql(1000000);",
+                  "  pm.expect(d.total_expense).to.eql(0);",
+                  "  pm.expect(d.transaction_count).to.eql(1);",
+                  "  pm.expect(d.expense_by_category).to.eql([]);",
+                  "  pm.expect(d.recent_transactions).to.have.lengthOf(1);",
+                  "  pm.expect(d.recent_transactions[0].id).to.eql(Number(pm.collectionVariables.get('tx3')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ringkasan filter kategori",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?category_id={{catFood}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Grafik dan totals hanya kategori Makan', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.total_balance).to.eql(3515000);",
+                  "  pm.expect(d.total_income).to.eql(0);",
+                  "  pm.expect(d.total_expense).to.eql(50000);",
+                  "  pm.expect(d.transaction_count).to.eql(1);",
+                  "  pm.expect(d.expense_by_category).to.have.lengthOf(1);",
+                  "  pm.expect(d.expense_by_category[0].category_id).to.eql(Number(pm.collectionVariables.get('catFood')));",
+                  "  pm.expect(d.expense_by_category[0].total).to.eql(50000);",
+                  "  pm.expect(d.recent_transactions[0].id).to.eql(Number(pm.collectionVariables.get('tx1')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ringkasan dengan limit transaksi terbaru",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?limit=1"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hanya 1 transaksi terbaru yang dikirim', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var d = pm.response.json().data;",
+                  "  pm.expect(d.transaction_count).to.eql(3);",
+                  "  pm.expect(d.recent_transactions).to.have.lengthOf(1);",
+                  "  pm.expect(d.recent_transactions[0].id).to.eql(Number(pm.collectionVariables.get('tx3')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter tanggal terbalik ditolak",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?from=2026-12-20&to=2026-12-01"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan error to', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('to');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Foto struk (unggah, tolak, unduh)",
+      "description": "Menggunakan postman/fixtures/struk-uji.png dan postman/fixtures/bukan-gambar.txt (jalankan dari root project).",
+      "item": [
+        {
+          "name": "Unggah foto struk PNG ke T1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "receipt",
+                  "type": "file",
+                  "src": "postman/fixtures/struk-uji.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan has_receipt true', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.transaction.id).to.eql(Number(pm.collectionVariables.get('tx1')));",
+                  "  pm.expect(json.data.transaction.has_receipt).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unduh foto struk T1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200, gambar PNG, tidak di-cache bersama', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('private').and.include('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "  pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include('inline');",
+                  "  pm.expect(Number(pm.response.headers.get('Content-Length'))).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tolak unggahan file teks sebagai struk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "receipt",
+                  "type": "file",
+                  "src": "postman/fixtures/bukan-gambar.txt"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 dengan errors.receipt', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('receipt');",
+                  "  pm.expect(json.errors.receipt.toLowerCase()).to.match(/bukan gambar|bukan foto|format|teks/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Struk lama tetap ada setelah unggahan ditolak",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Masih 200 image/png', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Isolasi antar pengguna",
+      "description": "Pengguna B tidak boleh melihat atau mengubah dompet, kategori, transaksi, struk, maupun ringkasan milik A.",
+      "item": [
+        {
+          "name": "Login sebagai pengguna B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailB}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 sebagai B', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.user.email).to.eql(pm.collectionVariables.get('emailB'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B tidak melihat dompet milik A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Daftar dompet B kosong', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var data = pm.response.json().data;",
+                  "  pm.expect(data.wallets).to.have.lengthOf(0);",
+                  "  pm.expect(data.total_balance).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B tidak melihat kategori milik A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Daftar kategori B kosong', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.categories).to.have.lengthOf(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba mengubah dompet A",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets/{{walletA1}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Diretas B\",\n  \"type\": \"cash\",\n  \"initial_balance\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba menghapus dompet A",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets/{{walletA1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba menghapus kategori A",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories/{{catFood}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba memakai dompet/kategori A untuk transaksi",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catFood}},\n  \"amount\": 1000,\n  \"transaction_date\": \"2026-12-10\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 dengan errors.wallet_id dan category_id', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('wallet_id');",
+                  "  pm.expect(json.errors).to.have.property('category_id');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba mengubah transaksi A",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet_id\": {{walletA1}},\n  \"category_id\": {{catFood}},\n  \"amount\": 1,\n  \"transaction_date\": \"2026-12-10\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba menghapus transaksi A",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba melihat foto struk A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 JSON, gambar tidak bocor', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B mencoba memfilter ringkasan dengan dompet A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/summary?wallet_id={{walletA1}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 dengan errors.wallet_id', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.have.property('wallet_id');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout pengguna B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login kembali sebagai pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{passwordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 sebagai A', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.data.user.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "  pm.expect(json.data.user.id).to.eql(Number(pm.collectionVariables.get('userAId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Penutup",
+      "description": "Memastikan data A utuh setelah percobaan B, hapus struk, dan logout.",
+      "item": [
+        {
+          "name": "Data A tetap utuh setelah percobaan B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/wallets"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Nama, saldo, dan jumlah dompet A tidak berubah', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var data = pm.response.json().data;",
+                  "  pm.expect(data.wallets).to.have.lengthOf(2);",
+                  "  pm.expect(data.total_balance).to.eql(3515000);",
+                  "  var a1 = data.wallets.find(function (w) { return w.id === Number(pm.collectionVariables.get('walletA1')); });",
+                  "  pm.expect(a1.name).to.eql('Dompet Tunai Utama');",
+                  "  pm.expect(a1.balance).to.eql(515000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hapus foto struk T1",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan has_receipt false', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.transaction.has_receipt).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unduh struk yang sudah dihapus -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/{{tx1}}/receipt"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout pengguna A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 dan data null', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Variabel inisialisasi dibuat oleh request \"Register pengguna A\" (email unik tiap run)."
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    }
+  ]
+}
