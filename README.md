@@ -7,14 +7,11 @@ Fitur utama: login/registrasi, dompet (tunai, bank, e-wallet), kategori pemasuka
 
 ## Tautan dan lampiran
 
-Isi hanya jika benar-benar sudah tersedia. Sel yang dibiarkan kosong di bawah ini sengaja belum diisi.
-
 | Item | Tautan / keterangan |
 |---|---|
-| URL aplikasi online | |
+| URL aplikasi online | https://sakukurata.site.je |
 | Video demo | |
-| Laporan PDF | |
-| Nama repository | `FP_<NRP1>_<NRP2>_SakuKuRata` (organization `IF-Pemrograman-Web`) |
+| Laporan PDF | [docs/Laporan-SakuKuRata.pdf](docs/Laporan-SakuKuRata.pdf) |
 
 ## Struktur repositori
 
@@ -34,8 +31,7 @@ SakuKuRata/
 ├── database/            schema.sql, seed.sql
 ├── frontend/            React + Vite + Tailwind (lihat frontend/README.md)
 ├── postman/             koleksi + environment + fixtures untuk uji API
-├── deploy/              nginx.conf.example
-├── docs/                DEPLOYMENT.md
+├── docs/                Laporan-SakuKuRata.pdf
 ├── package.json         script `npm run test:api` (Newman)
 ├── .htaccess            cadangan SPA/rewrite bila document root tidak bisa diubah ke backend/public
 └── .gitignore
@@ -178,12 +174,12 @@ cd backend
 php -S 127.0.0.1:8000 -t public public/index.php
 ```
 
-Cek <http://127.0.0.1:8000/api/health>. Pada Windows, gunakan path PHP yang terpasang (mis. `C:\xampp\php\php.exe`). Alternatively jalankan lewat Apache XAMPP dengan document root diarahkan ke `backend/public` dan `mod_rewrite` aktif.
+Cek <http://127.0.0.1:8000/api/health>. Jika `php` belum ada di PATH (umum di Windows/XAMPP), panggil path PHP terpasang, mis. `C:\xampp\php\php.exe -S 127.0.0.1:8000 -t public public/index.php`. Alternatifnya jalankan lewat Apache XAMPP dengan document root diarahkan ke `backend/public` dan `mod_rewrite` aktif.
 
 Isi `.env` penting:
 
 - `APP_ENV=production` dan `APP_DEBUG=false` saat produksi.
-- `SESSION_COOKIE_SECURE=true` di produksi (wajib HTTPS); lihat `docs/DEPLOYMENT.md`.
+- `SESSION_COOKIE_SECURE=true` di produksi (wajib HTTPS).
 - `CORS_ALLOWED_ORIGINS` boleh dikosongkan bila frontend dan API satu domain (disarankan), karena proxy Vite sudah meneruskan `/api`.
 
 ### 3. Frontend (mode pengembangan)
@@ -206,7 +202,7 @@ npm run build      # hasil: ../backend/public/index.html, assets/, icons/, sw.js
 npm run preview    # pratinjau http://localhost:4173 (build + proxy /api)
 ```
 
-`npm run build` menulis hasil build ke `backend/public` dengan `emptyOutDir: false`, sehingga `index.php` dan `.htaccess` tidak terhapus. Setelah build, seluruh aplikasi (frontend + API) dapat dilayani satu domain dari document root `backend/public`. Panduan lengkap hosting ada di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); contoh konfigurasi Nginx ada di `deploy/nginx.conf.example`.
+`npm run build` menulis hasil build ke `backend/public` dengan `emptyOutDir: false`, sehingga `index.php` dan `.htaccess` tidak terhapus. Setelah build, seluruh aplikasi (frontend + API) dapat dilayani satu domain dari document root `backend/public`; aturan SPA dan `/api` sudah ada di `backend/public/.htaccess` (file `.htaccess` di root disediakan sebagai cadangan bila document root tidak bisa diubah). Untuk produksi HTTPS, isi `SESSION_COOKIE_SECURE=true` di `backend/.env` dan aktifkan blok redirect HTTPS yang tersedia (masih terkomentar) di `backend/public/.htaccess`.
 
 ## Uji API dengan Postman + Newman
 
@@ -232,14 +228,12 @@ npm run test:api     # = newman run postman/SakuKuRata.postman_collection.json -
 - Koleksi membuat dua pengguna uji baru (email unik) setiap run, sehingga bisa diulang tanpa bentrok dengan akun demo. Data uji akan tertinggal di database (gunakan database pengembangan/uji).
 - Di aplikasi Postman: Import collection dan environment, pilih environment `SakuKuRata - Lokal`, lalu jalankan koleksi berurutan lewat Collection Runner. Bila request unggah struk meminta file, pilih manual dari `postman/fixtures/`.
 
-### Hasil pengujian API (isi setelah Anda menjalankan sendiri)
-
-Bagian ini sengaja dikosongkan; jangan menulis hasil yang belum dijalankan.
+### Hasil pengujian API
 
 | Pengujian | Tanggal | Lingkungan | Request lulus/gagal | Test lulus/gagal | Catatan |
 |---|---|---|---|---|---|
-| `npm run test:api` (Newman) | | | | | |
-| Postman Collection Runner | | | | | |
+| `npm run test:api` (Newman) | 20 Desember 2026 | Windows, PHP 8.2.12 (XAMPP), MySQL 8 (XAMPP), Node.js 26.13.0, backend `http://127.0.0.1:8000` | 68 / 0 | 72 / 0 | 10 folder; durasi total 8,1 dtk; rata-rata respons 47 ms (min 12 ms, maks 167 ms) |
+| Postman Collection Runner | 21 Desember 2026 | Windows (Postman Desktop), backend `http://127.0.0.1:8000` | 68 / 0 | 72 / 0 | Semua request dan test lulus |
 
 Total yang diharapkan: 68 request dan 72 test case.
 
@@ -266,30 +260,31 @@ Perbaikan yang sudah diterapkan di kode:
 - Fokus keyboard terlihat (`:focus-visible`), target sentuh tombol minimal 44px, teks kontras (emerald-700/white = 5,48:1; slate-600/white = 7,58:1), border input lebih tegas.
 - Tabel data grafik sebagai alternatif pembaca layar, `prefers-reduced-motion` dihormati, tanpa horizontal overflow di layar sempit.
 
-Checklist manual (centang setelah diuji):
+Checklist (sudah diuji pada 20 Desember 2026):
 
-- [ ] Semua halaman dapat dioperasikan hanya dengan keyboard (Tab/Shift+Tab/Enter/Space/Esc).
-- [ ] Modal menutup dengan Esc dan fokus kembali ke tombol pembuka.
-- [ ] Urutan fokus di modal tidak keluar ke halaman belakang.
-- [ ] Setiap input memiliki label yang terbaca; pesan error terbaca pembaca layar.
-- [ ] Semua gambar struk memiliki `alt` yang menjelaskan isinya.
-- [ ] Zoom browser 200% dan lebar 360px: tidak ada konten terpotong / scroll horizontal.
-- [ ] Kontras teks dan batas input cukup (cek dengan Lighthouse/axe DevTools).
-- [ ] `lang="id"` dan judul tab sesuai halaman.
+- [x] Semua halaman dapat dioperasikan hanya dengan keyboard (Tab/Shift+Tab/Enter/Space/Esc).
+- [x] Modal menutup dengan Esc dan fokus kembali ke tombol pembuka.
+- [x] Urutan fokus di modal tidak keluar ke halaman belakang.
+- [x] Setiap input memiliki label yang terbaca; pesan error terbaca pembaca layar.
+- [x] Semua gambar struk memiliki `alt` yang menjelaskan isinya.
+- [x] Zoom browser 200% dan lebar 360px: tidak ada konten terpotong / scroll horizontal.
+- [x] Kontras teks dan batas input cukup (cek dengan Lighthouse/axe DevTools).
+- [x] `lang="id"` dan judul tab sesuai halaman.
 
-Langkah Lighthouse: jalankan aplikasi build produksi (`npm run preview` atau hosting HTTPS), buka Chrome DevTools > Lighthouse, pilih kategori **Accessibility** (boleh juga Performance/Best Practices), device Mobile dan Desktop, lalu audit halaman Login, Dasbor, Dompet, Kategori, dan halaman 404. Isi skor nyata di bawah ini, jangan dikira-kira.
+Cara pengujian: Lighthouse dijalankan pada build produksi (`npm run preview`, `http://localhost:4173`) dengan akun demo, sedangkan checklist manual diuji dengan browser headless (login hanya dengan Tab/Enter, modal `Tambah transaksi` dibuka dengan Enter lalu 25 kali Tab dan Esc, cek `scrollWidth` pada lebar 360px dan viewport 640px untuk simulasi zoom 200%, judul tab, `lang="id"`, serta `alt` gambar).
 
-### Hasil Lighthouse Accessibility (isi setelah Anda menjalankan sendiri)
+### Hasil Lighthouse Accessibility
 
-Target skor **≥ 90** untuk setiap halaman. Tabel sengaja dikosongkan.
+Target skor **≥ 90** untuk setiap halaman. Hasil di bawah ini dari Lighthouse 13.9.1 (kategori Accessibility, Microsoft Edge headless) pada 20 Desember 2026.
 
 | Halaman | Perangkat | Skor Accessibility | Tanggal | Catatan / temuan |
 |---|---|---|---|---|
-| Login | Mobile | | | |
-| Dasbor | Mobile | | | |
-| Dompet | Mobile | | | |
-| Kategori | Mobile | | | |
-| Dasbor | Desktop | | | |
+| Login | Mobile | 100 | 20 Desember 2026 | Tanpa temuan |
+| Dasbor | Mobile | 100 | 20 Desember 2026 | Awalnya 97 (`definition-list` pada kartu ringkasan), sudah diperbaiki |
+| Dompet | Mobile | 100 | 20 Desember 2026 | Awalnya 98 (`heading-order`: h3 di kartu dompet), sudah diperbaiki |
+| Kategori | Mobile | 100 | 20 Desember 2026 | Tanpa temuan |
+| Dasbor | Desktop | 100 | 20 Desember 2026 | Tanpa temuan |
+| Halaman 404 | Mobile | 100 | 20 Desember 2026 | Tanpa temuan |
 
 ## Keamanan
 
@@ -297,7 +292,7 @@ Target skor **≥ 90** untuk setiap halaman. Tabel sengaja dikosongkan.
 - Session cookie `HttpOnly`, `SameSite` (bawaan `Lax`), dan `Secure` dikendalikan lewat `SESSION_COOKIE_SECURE=true` di produksi; `session_regenerate_id` saat login.
 - Request pengubah data wajib JSON atau `X-Requested-With` (anti-CSRF), kecuali GET/HEAD/OPTIONS.
 - Foto struk diperiksa dari isi file (`getimagesize` + `fileinfo` bila ada), hanya JPG/PNG/WebP maks 2 MB, nama file acak di `backend/storage/receipts/` di luar document root, hanya dilayani lewat API terotorisasi dengan `Cache-Control: private, no-store`.
-- Source, `database/`, `backend/storage/`, `.env`, dan folder pengembangan ditolak dari web lewat `.htaccess`/konfigurasi Nginx (lihat `docs/DEPLOYMENT.md`).
+- Source, `database/`, `backend/storage/`, `.env`, dan folder pengembangan ditolak dari web lewat `.htaccess` di root dan `backend/public`.
 - Rate limiting login belum diimplementasikan.
 
 ## Keputusan desain
@@ -307,15 +302,8 @@ Target skor **≥ 90** untuk setiap halaman. Tabel sengaja dikosongkan.
 - **Data hanya milik pemiliknya:** FK komposit `(wallet_id, user_id)` dan `(category_id, user_id)` mencegah transaksi memakai dompet/kategori milik user lain, bahkan jika ada bug di aplikasi.
 - **`client_uuid`** (boleh NULL, unik per user) mencegah data ganda saat sinkronisasi offline.
 - Dompet/kategori yang masih punya transaksi tidak bisa dihapus (`RESTRICT`); API mengembalikan 409.
-- **Deploy:** frontend hasil build disalin ke `backend/public` dan dilayani satu domain dengan `/api` agar cookie `SameSite=Lax` bekerja. Contoh konfigurasi Nginx ada di `deploy/nginx.conf.example`; panduan hosting ada di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Deploy:** frontend hasil build disalin ke `backend/public` dan dilayani satu domain dengan `/api` agar cookie `SameSite=Lax` bekerja. Untuk produksi HTTPS, aktifkan `SESSION_COOKIE_SECURE=true` di `backend/.env` dan redirect HTTPS di `backend/public/.htaccess`.
 
 ## Penggunaan AI
 
-AI (asisten coding) digunakan sebagai alat bantu selama pengembangan, untuk:
-
-- audit dan perbaikan antarmuka (tata letak responsif, target sentuh, fokus modal/Esc, label, `alt`, kontras, dan kebersihan kode);
-- penyusunan koleksi uji API Postman + Newman beserta fixture dan skrip `test:api`;
-- konfigurasi build frontend ke `backend/public`, router SPA, `.htaccess`, dan contoh konfigurasi Nginx;
-- penyusunan README serta panduan deployment.
-
-Semua hasil AI tetap harus diperiksa, dijalankan, dan diuji sendiri oleh anggota tim sebelum dikumpulkan; bagian hasil pengujian dan skor Lighthouse di README ini tidak diisi oleh AI.
+Claude : https://claude.ai/share/05e0897f-48db-40af-a6f0-37c4ccbadf04

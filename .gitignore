@@ -5,6 +5,16 @@ backend/.env
 !.env.example
 !backend/.env.example
 
+# Postman Local View / berkas turunan (koleksi & environment kanonik ada di postman/*.json)
+.postman/
+postman/collections/
+postman/environments/
+postman/globals/
+postman/documents/
+postman/flows/
+postman/mocks/
+postman/specs/
+
 # Dependensi & build
 node_modules/
 vendor/
