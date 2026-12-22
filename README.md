@@ -10,7 +10,7 @@ Fitur utama: login/registrasi, dompet (tunai, bank, e-wallet), kategori pemasuka
 | Item | Tautan / keterangan |
 |---|---|
 | URL aplikasi online | https://sakukurata.site.je |
-| Video demo | |
+| Video demo | https://drive.google.com/file/d/13611PpRDlvSTcCvE0OyC4Ioxn0ZLX41y/view?usp=sharing |
 | Laporan PDF | [docs/Laporan-SakuKuRata.pdf](docs/Laporan-SakuKuRata.pdf) |
 
 ## Struktur repositori
